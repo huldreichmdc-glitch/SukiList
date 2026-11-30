@@ -1,10 +1,52 @@
 import { useEffect, useState } from "react";
-import { Plus, Pencil, Trash2, Search } from "lucide-react";
-import api, { errorMessage } from "../services/api";
+import { Plus, Pencil, Trash2, Search, Package, ImagePlus } from "lucide-react";
+import api, { errorMessage, assetUrl } from "../services/api";
 import Modal from "../components/Modal";
 import { peso } from "../utils";
 
 const EMPTY = { name: "", category: "", price: "", stock: "", low_stock_level: "5" };
+
+function resizeImage(file, max = 480) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read the picture."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("That file is not a valid picture."));
+      img.onload = () => {
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.82));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function Thumb({ src, size = 44 }) {
+  return src ? (
+    <img
+      src={src}
+      alt=""
+      style={{ width: size, height: size }}
+      className="rounded-lg border border-[#e8e2d2] object-cover"
+    />
+  ) : (
+    <div
+      style={{ width: size, height: size }}
+      className="flex items-center justify-center rounded-lg bg-[#f3efe4] text-gray-400"
+    >
+      <Package size={size * 0.5} />
+    </div>
+  );
+}
 
 export default function ProductsPage() {
   const [products, setProducts] = useState([]);
@@ -18,6 +60,35 @@ export default function ProductsPage() {
   const [form, setForm] = useState(EMPTY);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
+
+  const [preview, setPreview] = useState(null);
+  const [imageData, setImageData] = useState(null);
+  const [removeImage, setRemoveImage] = useState(false);
+
+  async function handlePickImage(e) {
+    const file = e.target.files[0];
+    e.target.value = ""; // allow choosing the same file again
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setFormError("Please choose a picture file (JPG, PNG or WEBP).");
+      return;
+    }
+    try {
+      setFormError("");
+      const data = await resizeImage(file);
+      setImageData(data);
+      setPreview(data);
+      setRemoveImage(false);
+    } catch (err) {
+      setFormError(err.message);
+    }
+  }
+
+  function handleRemoveImage() {
+    setImageData(null);
+    setPreview(null);
+    setRemoveImage(true);
+  }
 
   async function loadProducts() {
     try {
@@ -35,12 +106,14 @@ export default function ProductsPage() {
 
   useEffect(() => {
     loadProducts();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search, lowOnly]);
 
   function openAdd() {
     setEditingId(null);
     setForm(EMPTY);
+    setPreview(null);
+    setImageData(null);
+    setRemoveImage(false);
     setFormError("");
     setFormOpen(true);
   }
@@ -54,6 +127,9 @@ export default function ProductsPage() {
       stock: String(p.stock),
       low_stock_level: String(p.low_stock_level),
     });
+    setPreview(assetUrl(p.image_url));
+    setImageData(null);
+    setRemoveImage(false);
     setFormError("");
     setFormOpen(true);
   }
@@ -72,6 +148,8 @@ export default function ProductsPage() {
         price: Number(form.price),
         stock: Number(form.stock),
         low_stock_level: Number(form.low_stock_level),
+        image: imageData || undefined,
+        remove_image: removeImage,
       };
       if (editingId) await api.put(`/products/${editingId}`, body);
       else await api.post("/products", body);
@@ -140,6 +218,7 @@ export default function ProductsPage() {
           <table className="w-full text-left text-sm">
             <thead className="bg-[#f6f2e6] text-gray-600">
               <tr>
+                <th className="p-3">Photo</th>
                 <th className="p-3">Item</th>
                 <th className="p-3">Category</th>
                 <th className="p-3">Price</th>
@@ -152,6 +231,9 @@ export default function ProductsPage() {
                 const low = p.stock <= p.low_stock_level;
                 return (
                   <tr key={p.id} className="border-t border-[#eee8d8]">
+                    <td className="p-3">
+                      <Thumb src={assetUrl(p.image_url)} />
+                    </td>
                     <td className="p-3 font-medium">{p.name}</td>
                     <td className="p-3 text-gray-600">{p.category}</td>
                     <td className="p-3">{peso(p.price)}</td>
@@ -186,6 +268,25 @@ export default function ProductsPage() {
       {formOpen && (
         <Modal title={editingId ? "Edit Product" : "Add Product"} onClose={() => setFormOpen(false)}>
           <form onSubmit={handleSave} className="space-y-3">
+            <div className="flex items-center gap-4">
+              <Thumb src={preview} size={80} />
+              <div className="flex flex-col gap-2">
+                <label className="btn btn-ghost cursor-pointer px-3 py-1.5">
+                  <ImagePlus size={16} /> {preview ? "Change picture" : "Add picture"}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    onChange={handlePickImage}
+                  />
+                </label>
+                {preview && (
+                  <button type="button" className="text-left text-sm font-medium text-red-600" onClick={handleRemoveImage}>
+                    Remove picture
+                  </button>
+                )}
+              </div>
+            </div>
             <div>
               <label className="mb-1 block text-sm font-medium">Item name</label>
               <input className="field" name="name" value={form.name} onChange={handleChange} required />

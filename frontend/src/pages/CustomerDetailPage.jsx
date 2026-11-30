@@ -13,12 +13,11 @@ export default function CustomerDetailPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  const [modal, setModal] = useState(null); // "utang" | "payment" | null
+  const [modal, setModal] = useState(null); 
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
 
-  // utang form
-  const [mode, setMode] = useState("product"); // "product" | "manual"
+  const [mode, setMode] = useState("product"); 
   const [productId, setProductId] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [itemName, setItemName] = useState("");

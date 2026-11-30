@@ -1,4 +1,4 @@
-CREATE DATABASE IF NOT EXISTS sukilist_db;
+/*CREATE DATABASE IF NOT EXISTS sukilist_db;
 USE sukilist_db;
 
 DROP TABLE IF EXISTS transactions;
@@ -61,3 +61,8 @@ INSERT INTO transactions (customer_id, type, product_id, item_name, quantity, am
 (2, 'utang', NULL, 'Bigas 2 kilo', NULL, 120.00, 'Manual entry'),
 (3, 'utang', 6, 'Datu Puti Vinegar 385ml', 2, 44.00, NULL),
 (3, 'payment', NULL, NULL, NULL, 44.00, 'Fully paid');
+*/
+
+USE sukilist_db;
+
+ALTER TABLE products ADD COLUMN image_url VARCHAR(255) NULL AFTER low_stock_level;

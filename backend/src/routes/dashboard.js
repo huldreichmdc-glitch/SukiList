@@ -13,7 +13,8 @@ router.get("/", async (req, res) => {
     `);
 
     const [lowStock] = await db.query(
-      "SELECT * FROM products WHERE stock <= low_stock_level ORDER BY stock ASC, name ASC"
+      `SELECT id, name, category, price, stock, low_stock_level
+       FROM products WHERE stock <= low_stock_level ORDER BY stock ASC, name ASC`
     );
 
     const [topDebtors] = await db.query(`

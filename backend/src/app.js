@@ -5,7 +5,7 @@ const cors = require("cors");
 const app = express();
 
 app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:5173" }));
-app.use(express.json());
+app.use(express.json({ limit: "4mb" })); // pictures arrive as base64 text and are saved in MySQL
 
 app.get("/api/health", (req, res) => {
   res.json({ message: "SukiList API is running" });

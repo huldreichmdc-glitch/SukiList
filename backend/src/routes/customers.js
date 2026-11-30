@@ -3,7 +3,6 @@ const db = require("../config/db");
 
 const router = express.Router();
 
-
 const CUSTOMER_SELECT = `
   SELECT c.*,
     COALESCE(SUM(CASE WHEN t.type = 'utang'   THEN t.amount END), 0) AS total_utang,
@@ -18,7 +17,6 @@ function validate(body) {
     return "Customer name is required.";
   return null;
 }
-
 
 router.get("/", async (req, res) => {
   try {
@@ -42,7 +40,6 @@ router.get("/", async (req, res) => {
   }
 });
 
-
 router.get("/:id", async (req, res) => {
   try {
     const id = Number(req.params.id);
@@ -63,7 +60,6 @@ router.get("/:id", async (req, res) => {
   }
 });
 
-
 router.post("/", async (req, res) => {
   try {
     const problem = validate(req.body);
@@ -80,7 +76,6 @@ router.post("/", async (req, res) => {
     res.status(500).json({ message: "Failed to add customer." });
   }
 });
-
 
 router.put("/:id", async (req, res) => {
   try {
@@ -104,7 +99,6 @@ router.put("/:id", async (req, res) => {
   }
 });
 
-
 router.delete("/:id", async (req, res) => {
   try {
     const id = Number(req.params.id);
@@ -120,7 +114,6 @@ router.delete("/:id", async (req, res) => {
     res.status(500).json({ message: "Failed to delete customer." });
   }
 });
-
 
 router.post("/:id/utang", async (req, res) => {
   const customerId = Number(req.params.id);
@@ -146,8 +139,8 @@ router.post("/:id/utang", async (req, res) => {
         return res.status(400).json({ message: "Quantity must be a whole number of 1 or more." });
       }
 
-      
-      const [products] = await conn.query("SELECT * FROM products WHERE id = ? FOR UPDATE", [
+  
+      const [products] = await conn.query("SELECT id, name, price, stock FROM products WHERE id = ? FOR UPDATE", [
         Number(product_id),
       ]);
       if (!products.length) {
@@ -192,7 +185,6 @@ router.post("/:id/utang", async (req, res) => {
     conn.release();
   }
 });
-
 
 router.post("/:id/payments", async (req, res) => {
   const customerId = Number(req.params.id);

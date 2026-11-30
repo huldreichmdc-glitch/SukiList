@@ -5,7 +5,11 @@ const api = axios.create({
   headers: { "Content-Type": "application/json" },
 });
 
-// Pull a readable message out of any failed request.
+export function assetUrl(path) {
+  if (!path) return null;
+  return api.defaults.baseURL.replace(/\/api\/?$/, "") + path;
+}
+
 export function errorMessage(err, fallback = "Something went wrong.") {
   return err.response?.data?.message || fallback;
 }
