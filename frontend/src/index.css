@@ -1,0 +1,99 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", Arial, Helvetica, sans-serif;
+  --font-display: "Fraunces", Georgia, serif;
+  --color-suki-50: #fff8eb;
+  --color-suki-100: #ffeccc;
+  --color-suki-400: #f5a524;
+  --color-suki-500: #e8890c;
+  --color-suki-600: #c96a06;
+  --color-leaf-50: #effaf3;
+  --color-leaf-100: #d6f2e0;
+  --color-leaf-600: #1b8a4b;
+  --color-leaf-700: #166f3d;
+  --color-leaf-900: #0f3d24;
+  --color-ink: #1f2a24;
+}
+
+body {
+  margin: 0;
+  background-color: #faf7f0;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+@layer components {
+.field {
+  width: 100%;
+  border-radius: 0.6rem;
+  border: 1px solid #d9d4c7;
+  background: #fff;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.95rem;
+}
+.field:focus {
+  outline: 2px solid var(--color-leaf-600);
+  outline-offset: 1px;
+  border-color: transparent;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 0.6rem;
+  padding: 0.6rem 1rem;
+  font-weight: 600;
+  font-size: 0.92rem;
+  transition: background-color 0.15s, transform 0.05s;
+}
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.btn-primary {
+  background: var(--color-leaf-700);
+  color: #fff;
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--color-leaf-900);
+}
+.btn-primary:disabled {
+  opacity: 0.5;
+}
+.btn-accent {
+  background: var(--color-suki-400);
+  color: #3a2300;
+}
+.btn-accent:hover:not(:disabled) {
+  background: var(--color-suki-500);
+}
+.btn-ghost {
+  background: #fff;
+  border: 1px solid #d9d4c7;
+}
+.btn-ghost:hover:not(:disabled) {
+  background: #f3efe4;
+}
+.btn-danger {
+  background: #fff;
+  border: 1px solid #f0c4c4;
+  color: #b42318;
+}
+.btn-danger:hover:not(:disabled) {
+  background: #fdecec;
+}
+.card {
+  border-radius: 1rem;
+  border: 1px solid #e8e2d2;
+  background: #fff;
+}
+}

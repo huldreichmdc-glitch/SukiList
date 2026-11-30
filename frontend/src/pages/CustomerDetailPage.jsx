@@ -1,0 +1,334 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { ArrowLeft, ShoppingBasket, Banknote, Trash2 } from "lucide-react";
+import api, { errorMessage } from "../services/api";
+import Modal from "../components/Modal";
+import { peso, formatDate } from "../utils";
+
+export default function CustomerDetailPage() {
+  const { id } = useParams();
+  const [customer, setCustomer] = useState(null);
+  const [products, setProducts] = useState([]);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const [modal, setModal] = useState(null); // "utang" | "payment" | null
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
+
+  // utang form
+  const [mode, setMode] = useState("product"); // "product" | "manual"
+  const [productId, setProductId] = useState("");
+  const [quantity, setQuantity] = useState("1");
+  const [itemName, setItemName] = useState("");
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+
+  async function load() {
+    try {
+      const [c, p] = await Promise.all([api.get(`/customers/${id}`), api.get("/products")]);
+      setCustomer(c.data);
+      setProducts(p.data);
+    } catch (err) {
+      setError(errorMessage(err, "Unable to load customer."));
+    }
+  }
+
+  useEffect(() => {
+    load();
+  }, [id]);
+
+  function openModal(type) {
+    setModal(type);
+    setFormError("");
+    setMode("product");
+    setProductId("");
+    setQuantity("1");
+    setItemName("");
+    setAmount(type === "payment" && customer ? String(customer.balance) : "");
+    setNote("");
+  }
+
+  const selected = products.find((p) => String(p.id) === productId);
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    try {
+      setSaving(true);
+      setFormError("");
+
+      if (modal === "utang") {
+        if (mode === "product") {
+          await api.post(`/customers/${id}/utang`, {
+            product_id: Number(productId),
+            quantity: Number(quantity),
+            note,
+          });
+        } else {
+          await api.post(`/customers/${id}/utang`, {
+            item_name: itemName,
+            amount: Number(amount),
+            note,
+          });
+        }
+        setMessage("Utang recorded.");
+      } else {
+        await api.post(`/customers/${id}/payments`, { amount: Number(amount), note });
+        setMessage("Payment recorded.");
+      }
+      setModal(null);
+      await load();
+    } catch (err) {
+      setFormError(errorMessage(err, "Unable to save."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleRemove(t) {
+    if (!window.confirm("Remove this entry? If it was an utang from inventory, the stock is returned.")) return;
+    try {
+      await api.delete(`/transactions/${t.id}`);
+      setMessage("Entry removed.");
+      await load();
+    } catch (err) {
+      setMessage(errorMessage(err, "Unable to remove entry."));
+    }
+  }
+
+  if (error) return <p className="text-red-600">{error}</p>;
+  if (!customer) return <p>Loading customer...</p>;
+
+  return (
+    <div>
+      <Link to="/app/customers" className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-leaf-700">
+        <ArrowLeft size={16} /> All customers
+      </Link>
+
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl font-bold">{customer.full_name}</h1>
+          <p className="mt-1 text-gray-600">
+            {[customer.phone, customer.address].filter(Boolean).join(" · ") || "No contact details"}
+          </p>
+          {customer.notes && <p className="mt-1 text-sm italic text-gray-500">{customer.notes}</p>}
+        </div>
+        <div className="flex gap-2">
+          <button className="btn btn-accent" onClick={() => openModal("utang")}>
+            <ShoppingBasket size={18} /> Record Utang
+          </button>
+          <button
+            className="btn btn-primary"
+            onClick={() => openModal("payment")}
+            disabled={customer.balance <= 0}
+          >
+            <Banknote size={18} /> Record Payment
+          </button>
+        </div>
+      </div>
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-3">
+        <div className="card p-5">
+          <p className="text-sm text-gray-600">Total utang</p>
+          <p className="mt-1 text-2xl font-bold">{peso(customer.total_utang)}</p>
+        </div>
+        <div className="card p-5">
+          <p className="text-sm text-gray-600">Total paid</p>
+          <p className="mt-1 text-2xl font-bold text-leaf-700">{peso(customer.total_paid)}</p>
+        </div>
+        <div className="rounded-2xl bg-suki-400 p-5 text-[#3a2300]">
+          <p className="text-sm font-medium">Remaining balance</p>
+          <p className="mt-1 text-2xl font-bold">{peso(customer.balance)}</p>
+        </div>
+      </div>
+
+      {message && (
+        <p className="mt-4 rounded-lg bg-leaf-50 px-4 py-2 text-sm text-leaf-700" role="status">
+          {message}
+        </p>
+      )}
+
+      <section className="card mt-6 overflow-x-auto">
+        <h2 className="p-5 pb-3 text-lg font-bold">Utang &amp; payment history</h2>
+        {customer.transactions.length === 0 ? (
+          <p className="p-5 pt-0 text-gray-600">No records yet.</p>
+        ) : (
+          <table className="w-full text-left text-sm">
+            <thead className="bg-[#f6f2e6] text-gray-600">
+              <tr>
+                <th className="p-3">Date</th>
+                <th className="p-3">Details</th>
+                <th className="p-3">Type</th>
+                <th className="p-3 text-right">Amount</th>
+                <th className="p-3"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {customer.transactions.map((t) => (
+                <tr key={t.id} className="border-t border-[#eee8d8]">
+                  <td className="p-3 whitespace-nowrap">{formatDate(t.created_at)}</td>
+                  <td className="p-3">
+                    {t.type === "utang" ? `${t.quantity ? t.quantity + " × " : ""}${t.item_name}` : "Payment"}
+                    {t.note && <span className="text-gray-500"> · {t.note}</span>}
+                  </td>
+                  <td className="p-3">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        t.type === "utang" ? "bg-red-50 text-red-700" : "bg-leaf-50 text-leaf-700"
+                      }`}
+                    >
+                      {t.type === "utang" ? "Utang" : "Payment"}
+                    </span>
+                  </td>
+                  <td
+                    className={`p-3 text-right font-semibold ${
+                      t.type === "utang" ? "text-red-700" : "text-leaf-700"
+                    }`}
+                  >
+                    {t.type === "utang" ? "+" : "−"}
+                    {peso(t.amount)}
+                  </td>
+                  <td className="p-3 text-right">
+                    <button
+                      className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                      onClick={() => handleRemove(t)}
+                      aria-label="Remove entry"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      {modal && (
+        <Modal title={modal === "utang" ? "Record Utang" : "Record Payment"} onClose={() => setModal(null)}>
+          <form onSubmit={handleSubmit} className="space-y-3">
+            {modal === "utang" ? (
+              <>
+                <div className="flex gap-2 rounded-lg bg-[#f6f2e6] p-1 text-sm font-medium">
+                  {[
+                    ["product", "From inventory"],
+                    ["manual", "Other item"],
+                  ].map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setMode(value)}
+                      className={`flex-1 rounded-md py-1.5 ${mode === value ? "bg-white shadow-sm" : ""}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {mode === "product" ? (
+                  <>
+                    <div>
+                      <label className="mb-1 block text-sm font-medium">Product</label>
+                      <select
+                        className="field"
+                        value={productId}
+                        onChange={(e) => setProductId(e.target.value)}
+                        required
+                      >
+                        <option value="">Choose an item...</option>
+                        {products.map((p) => (
+                          <option key={p.id} value={p.id} disabled={p.stock < 1}>
+                            {p.name} - {peso(p.price)} ({p.stock} in stock)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-sm font-medium">Quantity</label>
+                      <input
+                        className="field"
+                        type="number"
+                        min="1"
+                        max={selected ? selected.stock : undefined}
+                        step="1"
+                        value={quantity}
+                        onChange={(e) => setQuantity(e.target.value)}
+                        required
+                      />
+                    </div>
+                    {selected && (
+                      <p className="rounded-lg bg-suki-50 px-3 py-2 text-sm font-semibold">
+                        Total: {peso(selected.price * (Number(quantity) || 0))}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <label className="mb-1 block text-sm font-medium">Item / description</label>
+                      <input
+                        className="field"
+                        value={itemName}
+                        onChange={(e) => setItemName(e.target.value)}
+                        placeholder="e.g. Bigas 2 kilo"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-sm font-medium">Amount (₱)</label>
+                      <input
+                        className="field"
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        value={amount}
+                        onChange={(e) => setAmount(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-gray-600">
+                  Current balance: <strong>{peso(customer.balance)}</strong>
+                </p>
+                <div>
+                  <label className="mb-1 block text-sm font-medium">Amount paid (₱)</label>
+                  <input
+                    className="field"
+                    type="number"
+                    min="0.01"
+                    max={customer.balance}
+                    step="0.01"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    required
+                  />
+                  <p className="mt-1 text-xs text-gray-500">Enter less than the balance for a partial payment.</p>
+                </div>
+              </>
+            )}
+
+            <div>
+              <label className="mb-1 block text-sm font-medium">Note (optional)</label>
+              <input className="field" value={note} onChange={(e) => setNote(e.target.value)} />
+            </div>
+
+            {formError && <p className="text-sm text-red-600">{formError}</p>}
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" className="btn btn-ghost" onClick={() => setModal(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={saving}>
+                {saving ? "Saving..." : "Save"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </div>
+  );
+}
