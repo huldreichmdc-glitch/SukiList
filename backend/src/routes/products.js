@@ -3,7 +3,7 @@ const db = require("../config/db");
 
 const router = express.Router();
 
-const MAX_IMAGE_BYTES = 2 * 1024 * 1024; 
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 
 const LIST_COLUMNS = `id, name, category, price, stock, low_stock_level, created_at,
   (image_data IS NOT NULL) AS has_image, image_version`;
@@ -41,8 +41,8 @@ function parseImage(dataUrl) {
 router.get("/", async (req, res) => {
   try {
     const { search, category, lowStock } = req.query;
-    let sql = `SELECT ${LIST_COLUMNS} FROM products WHERE 1 = 1`;
-    const params = [];
+    let sql = `SELECT ${LIST_COLUMNS} FROM products WHERE user_id = ?`;
+    const params = [req.user.id];
 
     if (search) {
       sql += " AND name LIKE ?";
@@ -70,12 +70,15 @@ router.get("/:id/image", async (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 1) return res.status(400).end();
 
-    const [rows] = await db.query("SELECT image_data, image_type FROM products WHERE id = ?", [id]);
+    const [rows] = await db.query(
+      "SELECT image_data, image_type FROM products WHERE id = ? AND user_id = ?",
+      [id, req.user.id]
+    );
     if (!rows.length || !rows[0].image_data) return res.status(404).end();
 
     res.set({
       "Content-Type": rows[0].image_type || "image/jpeg",
-      "Cache-Control": "public, max-age=31536000, immutable",
+      "Cache-Control": "private, max-age=31536000, immutable",
     });
     res.send(rows[0].image_data);
   } catch (error) {
@@ -102,9 +105,10 @@ router.post("/", async (req, res) => {
 
     const [result] = await db.query(
       `INSERT INTO products
-         (name, category, price, stock, low_stock_level, image_data, image_type, image_version)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         (user_id, name, category, price, stock, low_stock_level, image_data, image_type, image_version)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
+        req.user.id,
         name.trim(),
         (category || "General").trim(),
         Number(price),
@@ -150,7 +154,7 @@ router.put("/:id", async (req, res) => {
     const [result] = await db.query(
       `UPDATE products
        SET name = ?, category = ?, price = ?, stock = ?, low_stock_level = ?${imageSql}
-       WHERE id = ?`,
+       WHERE id = ? AND user_id = ?`,
       [
         name.trim(),
         (category || "General").trim(),
@@ -159,6 +163,7 @@ router.put("/:id", async (req, res) => {
         low_stock_level === undefined || low_stock_level === "" ? 5 : Number(low_stock_level),
         ...imageParams,
         id,
+        req.user.id,
       ]
     );
     if (result.affectedRows === 0)
@@ -176,7 +181,10 @@ router.delete("/:id", async (req, res) => {
     if (!Number.isInteger(id) || id < 1)
       return res.status(400).json({ message: "Invalid product ID." });
 
-    const [result] = await db.query("DELETE FROM products WHERE id = ?", [id]);
+    const [result] = await db.query("DELETE FROM products WHERE id = ? AND user_id = ?", [
+      id,
+      req.user.id,
+    ]);
     if (result.affectedRows === 0)
       return res.status(404).json({ message: "Product not found." });
     res.json({ message: "Product deleted." });

@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import {
   Store,
   BookOpen,
@@ -45,13 +46,15 @@ const stack = [
   ["React + Tailwind CSS", "The website and screens"],
   ["Axios", "Talks to the server"],
   ["Node.js + Express.js", "REST API and business rules"],
-  ["MySQL", "Products, customers and transactions"],
+  ["MySQL", "Accounts, products, customers and transactions"],
 ];
 
 export default function LandingPage() {
+  const { user } = useAuth();
+  const startPath = user ? "/app" : "/register";
+
   return (
     <div className="min-h-screen bg-[#faf7f0]">
-      {/* Header */}
       <header className="sticky top-0 z-40 border-b border-[#e8e2d2] bg-[#faf7f0]/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
           <a href="#top" className="flex items-center gap-2 font-display text-2xl font-bold text-leaf-700">
@@ -64,13 +67,23 @@ export default function LandingPage() {
             <a href="#how" className="hover:text-leaf-700">How It Works</a>
             <a href="#about" className="hover:text-leaf-700">About the Project</a>
           </nav>
-          <Link to="/app" className="btn btn-primary">
-            Open the System
-          </Link>
+          {user ? (
+            <Link to="/app" className="btn btn-primary">
+              Open the System
+            </Link>
+          ) : (
+            <div className="flex items-center gap-2">
+              <Link to="/login" className="btn btn-ghost">
+                Sign in
+              </Link>
+              <Link to="/register" className="btn btn-primary">
+                Sign up
+              </Link>
+            </div>
+          )}
         </div>
       </header>
 
-      {/* Hero */}
       <section id="top" className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-16 md:grid-cols-2 md:py-24">
         <div>
           <p className="mb-4 inline-block rounded-full bg-suki-100 px-3 py-1 text-sm font-semibold text-suki-600">
@@ -84,8 +97,8 @@ export default function LandingPage() {
             customer credit (utang) and payments digitally, instead of a worn-out notebook.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link to="/app" className="btn btn-primary px-6 py-3 text-base">
-              Try the System <ArrowRight size={18} />
+            <Link to={startPath} className="btn btn-primary px-6 py-3 text-base">
+              {user ? "Open the System" : "Get Started Free"} <ArrowRight size={18} />
             </Link>
             <a href="#features" className="btn btn-ghost px-6 py-3 text-base">
               See the Features
@@ -93,7 +106,6 @@ export default function LandingPage() {
           </div>
         </div>
 
-        {/* Illustrative notebook-vs-app card */}
         <div className="card p-6 shadow-lg">
           <div className="mb-4 flex items-center justify-between">
             <p className="font-display text-lg font-bold">Aling Nena Santos</p>
@@ -117,7 +129,6 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Problem */}
       <section id="problem" className="bg-leaf-900 py-16 text-white">
         <div className="mx-auto grid max-w-6xl gap-10 px-5 md:grid-cols-2">
           <div>
@@ -143,7 +154,6 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Features */}
       <section id="features" className="mx-auto max-w-6xl px-5 py-16 md:py-20">
         <h2 className="font-display text-3xl font-bold text-leaf-900 md:text-4xl">What SukiList can do</h2>
         <p className="mt-3 max-w-2xl text-gray-700">
@@ -164,7 +174,6 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* How it works */}
       <section id="how" className="bg-suki-50 py-16 md:py-20">
         <div className="mx-auto max-w-6xl px-5">
           <h2 className="font-display text-3xl font-bold text-leaf-900 md:text-4xl">How it works</h2>
@@ -182,7 +191,6 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* About */}
       <section id="about" className="mx-auto max-w-6xl px-5 py-16 md:py-20">
         <div className="grid gap-10 md:grid-cols-2">
           <div>
@@ -226,7 +234,6 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* CTA */}
       <section className="mx-auto max-w-6xl px-5 pb-16">
         <div className="rounded-3xl bg-leaf-700 px-8 py-12 text-center text-white">
           <BookOpen className="mx-auto text-suki-400" size={32} />
@@ -234,8 +241,8 @@ export default function LandingPage() {
           <p className="mx-auto mt-2 max-w-md text-leaf-100">
             Open the system and start recording your products and your suki's utang.
           </p>
-          <Link to="/app" className="btn btn-accent mt-6 px-7 py-3 text-base">
-            Open SukiList <ArrowRight size={18} />
+          <Link to={startPath} className="btn btn-accent mt-6 px-7 py-3 text-base">
+            {user ? "Open SukiList" : "Create your account"} <ArrowRight size={18} />
           </Link>
         </div>
       </section>

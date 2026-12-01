@@ -12,6 +12,6 @@ Built with React, Tailwind CSS, Axios, Node.js, Express.js and MySQL.
 
 ## How to run
 1. Run `backend/database/schema.sql` in MySQL Workbench.
-2. In `backend`: copy `.env.example` to `.env`, set your MySQL password, then run `npm install` and `npm run dev`.
+2. In `backend` to `.env`, set your MySQL password, then run `npm install` and `npm run dev`.
 3. In `frontend`: run `npm install` and `npm run dev`.
 4. Open http://localhost:5173    

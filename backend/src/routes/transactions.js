@@ -12,17 +12,23 @@ router.delete("/:id", async (req, res) => {
   try {
     await conn.beginTransaction();
 
-    const [rows] = await conn.query("SELECT * FROM transactions WHERE id = ? FOR UPDATE", [id]);
+    const [rows] = await conn.query(
+      `SELECT t.* FROM transactions t
+       JOIN customers c ON c.id = t.customer_id
+       WHERE t.id = ? AND c.user_id = ? FOR UPDATE`,
+      [id, req.user.id]
+    );
     if (!rows.length) {
       await conn.rollback();
       return res.status(404).json({ message: "Transaction not found." });
     }
     const tx = rows[0];
 
-    if (tx.type === "utang" && tx.product_id && tx.quantity) {
-      await conn.query("UPDATE products SET stock = stock + ? WHERE id = ?", [
+    if ((tx.type === "utang" || tx.type === "sale") && tx.product_id && tx.quantity) {
+      await conn.query("UPDATE products SET stock = stock + ? WHERE id = ? AND user_id = ?", [
         tx.quantity,
         tx.product_id,
+        req.user.id,
       ]);
     }
     await conn.query("DELETE FROM transactions WHERE id = ?", [id]);

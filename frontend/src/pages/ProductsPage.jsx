@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Plus, Pencil, Trash2, Search, Package, ImagePlus } from "lucide-react";
-import api, { errorMessage, assetUrl } from "../services/api";
+import { Plus, Pencil, Trash2, Search, ImagePlus } from "lucide-react";
+import api, { errorMessage } from "../services/api";
 import Modal from "../components/Modal";
+import ProductImage from "../components/ProductImage";
 import { peso } from "../utils";
 
 const EMPTY = { name: "", category: "", price: "", stock: "", low_stock_level: "5" };
@@ -30,24 +31,6 @@ function resizeImage(file, max = 480) {
   });
 }
 
-function Thumb({ src, size = 44 }) {
-  return src ? (
-    <img
-      src={src}
-      alt=""
-      style={{ width: size, height: size }}
-      className="rounded-lg border border-[#e8e2d2] object-cover"
-    />
-  ) : (
-    <div
-      style={{ width: size, height: size }}
-      className="flex items-center justify-center rounded-lg bg-[#f3efe4] text-gray-400"
-    >
-      <Package size={size * 0.5} />
-    </div>
-  );
-}
-
 export default function ProductsPage() {
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState("");
@@ -67,7 +50,7 @@ export default function ProductsPage() {
 
   async function handlePickImage(e) {
     const file = e.target.files[0];
-    e.target.value = ""; // allow choosing the same file again
+    e.target.value = "";
     if (!file) return;
     if (!file.type.startsWith("image/")) {
       setFormError("Please choose a picture file (JPG, PNG or WEBP).");
@@ -127,7 +110,7 @@ export default function ProductsPage() {
       stock: String(p.stock),
       low_stock_level: String(p.low_stock_level),
     });
-    setPreview(assetUrl(p.image_url));
+    setPreview(p.image_url);
     setImageData(null);
     setRemoveImage(false);
     setFormError("");
@@ -232,7 +215,7 @@ export default function ProductsPage() {
                 return (
                   <tr key={p.id} className="border-t border-[#eee8d8]">
                     <td className="p-3">
-                      <Thumb src={assetUrl(p.image_url)} />
+                      <ProductImage src={p.image_url} />
                     </td>
                     <td className="p-3 font-medium">{p.name}</td>
                     <td className="p-3 text-gray-600">{p.category}</td>
@@ -269,7 +252,7 @@ export default function ProductsPage() {
         <Modal title={editingId ? "Edit Product" : "Add Product"} onClose={() => setFormOpen(false)}>
           <form onSubmit={handleSave} className="space-y-3">
             <div className="flex items-center gap-4">
-              <Thumb src={preview} size={80} />
+              <ProductImage src={preview} size={80} />
               <div className="flex flex-col gap-2">
                 <label className="btn btn-ghost cursor-pointer px-3 py-1.5">
                   <ImagePlus size={16} /> {preview ? "Change picture" : "Add picture"}

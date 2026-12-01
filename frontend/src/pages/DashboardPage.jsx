@@ -40,14 +40,14 @@ export default function DashboardPage() {
           icon={TrendingUp}
           label="Total Store Sales"
           value={peso(data.total_sales)}
-          hint={`${peso(data.total_collected)} already collected`}
+          hint={`${peso(data.total_cash_sales)} paid purchases + ${peso(data.total_utang)} utang`}
           tone="bg-leaf-700 text-white"
         />
         <StatCard
           icon={HandCoins}
           label="Total Collectibles"
           value={peso(data.total_collectibles)}
-          hint="Unpaid utang of all customers"
+          hint={`Unpaid utang (${peso(data.total_collected)} already collected)`}
           tone="bg-suki-400 text-[#3a2300]"
         />
         <StatCard
@@ -60,7 +60,6 @@ export default function DashboardPage() {
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        {/* Low stock */}
         <section className="card p-5">
           <h2 className="mb-3 flex items-center gap-2 text-lg font-bold">
             <AlertTriangle size={18} className="text-red-600" /> Low-stock items
@@ -86,7 +85,6 @@ export default function DashboardPage() {
           </Link>
         </section>
 
-        {/* Top debtors */}
         <section className="card p-5">
           <h2 className="mb-3 text-lg font-bold">Biggest balances</h2>
           {data.top_debtors.length === 0 ? (
@@ -109,7 +107,6 @@ export default function DashboardPage() {
         </section>
       </div>
 
-      {/* Recent activity */}
       <section className="card mt-6 p-5">
         <h2 className="mb-3 text-lg font-bold">Recent activity</h2>
         {data.recent_transactions.length === 0 ? (
@@ -121,14 +118,24 @@ export default function DashboardPage() {
                 <span>
                   <strong>{t.full_name}</strong>{" "}
                   <span className="text-gray-600">
-                    {t.type === "utang"
-                      ? `took ${t.quantity ? t.quantity + " × " : ""}${t.item_name}`
-                      : "made a payment"}
+                    {t.type === "payment"
+                      ? "made a payment"
+                      : `${t.type === "sale" ? "bought" : "took"} ${t.quantity ? t.quantity + " × " : ""}${t.item_name}${
+                          t.type === "sale" ? " (paid)" : ""
+                        }`}
                   </span>
                   <span className="ml-2 text-xs text-gray-400">{formatDate(t.created_at)}</span>
                 </span>
-                <span className={`font-semibold ${t.type === "utang" ? "text-red-700" : "text-leaf-700"}`}>
-                  {t.type === "utang" ? "+" : "−"}
+                <span
+                  className={`font-semibold ${
+                    t.type === "utang"
+                      ? "text-red-700"
+                      : t.type === "payment"
+                      ? "text-leaf-700"
+                      : "text-gray-600"
+                  }`}
+                >
+                  {t.type === "utang" ? "+" : t.type === "payment" ? "−" : ""}
                   {peso(t.amount)}
                 </span>
               </li>

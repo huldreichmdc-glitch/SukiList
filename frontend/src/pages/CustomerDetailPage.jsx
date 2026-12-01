@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useParams } from "react-router-dom";
-import { ArrowLeft, ShoppingBasket, Banknote, Trash2 } from "lucide-react";
+import { ArrowLeft, ShoppingBasket, ShoppingCart, Banknote, Trash2 } from "lucide-react";
 import api, { errorMessage } from "../services/api";
 import Modal from "../components/Modal";
 import { peso, formatDate } from "../utils";
@@ -13,11 +13,11 @@ export default function CustomerDetailPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  const [modal, setModal] = useState(null); 
+  const [modal, setModal] = useState(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
 
-  const [mode, setMode] = useState("product"); 
+  const [mode, setMode] = useState("product");
   const [productId, setProductId] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [itemName, setItemName] = useState("");
@@ -57,21 +57,23 @@ export default function CustomerDetailPage() {
       setSaving(true);
       setFormError("");
 
-      if (modal === "utang") {
+      if (modal === "utang" || modal === "sale") {
         if (mode === "product") {
           await api.post(`/customers/${id}/utang`, {
+            type: modal,
             product_id: Number(productId),
             quantity: Number(quantity),
             note,
           });
         } else {
           await api.post(`/customers/${id}/utang`, {
+            type: modal,
             item_name: itemName,
             amount: Number(amount),
             note,
           });
         }
-        setMessage("Utang recorded.");
+        setMessage(modal === "sale" ? "Purchase recorded." : "Utang recorded.");
       } else {
         await api.post(`/customers/${id}/payments`, { amount: Number(amount), note });
         setMessage("Payment recorded.");
@@ -86,7 +88,7 @@ export default function CustomerDetailPage() {
   }
 
   async function handleRemove(t) {
-    if (!window.confirm("Remove this entry? If it was an utang from inventory, the stock is returned.")) return;
+    if (!window.confirm("Remove this entry? If it used an item from your inventory, the stock is returned.")) return;
     try {
       await api.delete(`/transactions/${t.id}`);
       setMessage("Entry removed.");
@@ -113,9 +115,12 @@ export default function CustomerDetailPage() {
           </p>
           {customer.notes && <p className="mt-1 text-sm italic text-gray-500">{customer.notes}</p>}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button className="btn btn-accent" onClick={() => openModal("utang")}>
             <ShoppingBasket size={18} /> Record Utang
+          </button>
+          <button className="btn btn-ghost" onClick={() => openModal("sale")}>
+            <ShoppingCart size={18} /> Record Paid Purchase
           </button>
           <button
             className="btn btn-primary"
@@ -149,7 +154,7 @@ export default function CustomerDetailPage() {
       )}
 
       <section className="card mt-6 overflow-x-auto">
-        <h2 className="p-5 pb-3 text-lg font-bold">Utang &amp; payment history</h2>
+        <h2 className="p-5 pb-3 text-lg font-bold">Transaction history</h2>
         {customer.transactions.length === 0 ? (
           <p className="p-5 pt-0 text-gray-600">No records yet.</p>
         ) : (
@@ -168,24 +173,34 @@ export default function CustomerDetailPage() {
                 <tr key={t.id} className="border-t border-[#eee8d8]">
                   <td className="p-3 whitespace-nowrap">{formatDate(t.created_at)}</td>
                   <td className="p-3">
-                    {t.type === "utang" ? `${t.quantity ? t.quantity + " × " : ""}${t.item_name}` : "Payment"}
+                    {t.type === "payment"
+                      ? "Payment"
+                      : `${t.quantity ? t.quantity + " × " : ""}${t.item_name}`}
                     {t.note && <span className="text-gray-500"> · {t.note}</span>}
                   </td>
                   <td className="p-3">
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                        t.type === "utang" ? "bg-red-50 text-red-700" : "bg-leaf-50 text-leaf-700"
+                        t.type === "utang"
+                          ? "bg-red-50 text-red-700"
+                          : t.type === "payment"
+                          ? "bg-leaf-50 text-leaf-700"
+                          : "bg-gray-100 text-gray-700"
                       }`}
                     >
-                      {t.type === "utang" ? "Utang" : "Payment"}
+                      {t.type === "utang" ? "Utang" : t.type === "payment" ? "Payment" : "Paid purchase"}
                     </span>
                   </td>
                   <td
                     className={`p-3 text-right font-semibold ${
-                      t.type === "utang" ? "text-red-700" : "text-leaf-700"
+                      t.type === "utang"
+                        ? "text-red-700"
+                        : t.type === "payment"
+                        ? "text-leaf-700"
+                        : "text-gray-600"
                     }`}
                   >
-                    {t.type === "utang" ? "+" : "−"}
+                    {t.type === "utang" ? "+" : t.type === "payment" ? "−" : ""}
                     {peso(t.amount)}
                   </td>
                   <td className="p-3 text-right">
@@ -205,10 +220,19 @@ export default function CustomerDetailPage() {
       </section>
 
       {modal && (
-        <Modal title={modal === "utang" ? "Record Utang" : "Record Payment"} onClose={() => setModal(null)}>
+        <Modal
+          title={{ utang: "Record Utang", sale: "Record Paid Purchase", payment: "Record Payment" }[modal]}
+          onClose={() => setModal(null)}
+        >
           <form onSubmit={handleSubmit} className="space-y-3">
-            {modal === "utang" ? (
+            {modal === "utang" || modal === "sale" ? (
               <>
+                {modal === "sale" && (
+                  <p className="rounded-lg bg-leaf-50 px-3 py-2 text-sm text-leaf-700">
+                    Paid in full right now. This lowers your stock and counts as a sale, but it does
+                    not add to the balance.
+                  </p>
+                )}
                 <div className="flex gap-2 rounded-lg bg-[#f6f2e6] p-1 text-sm font-medium">
                   {[
                     ["product", "From inventory"],
