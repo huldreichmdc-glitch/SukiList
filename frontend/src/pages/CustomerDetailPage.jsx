@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useParams } from "react-router-dom";
-import { ArrowLeft, ShoppingBasket, ShoppingCart, Banknote, Trash2, Receipt } from "lucide-react";
+import { ArrowLeft, ShoppingBasket, ShoppingCart, Banknote, Trash2, Receipt, Printer, AlertTriangle } from "lucide-react";
 import api, { errorMessage } from "../services/api";
 import Modal from "../components/Modal";
 import Notice from "../components/Notice";
 import EmptyState from "../components/EmptyState";
-import { peso, formatDate } from "../utils";
+import { peso, formatDate, formatDay, isPastDue, addDays } from "../utils";
 
 export default function CustomerDetailPage() {
   const { id } = useParams();
@@ -25,6 +25,7 @@ export default function CustomerDetailPage() {
   const [itemName, setItemName] = useState("");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
+  const [dueDate, setDueDate] = useState("");
 
   async function load() {
     try {
@@ -49,6 +50,7 @@ export default function CustomerDetailPage() {
     setItemName("");
     setAmount(type === "payment" && customer ? String(customer.balance) : "");
     setNote("");
+    setDueDate("");
   }
 
   const selected = products.find((p) => String(p.id) === productId);
@@ -65,6 +67,7 @@ export default function CustomerDetailPage() {
             type: modal,
             product_id: Number(productId),
             quantity: Number(quantity),
+            due_date: modal === "utang" ? dueDate || undefined : undefined,
             note,
           });
         } else {
@@ -72,6 +75,7 @@ export default function CustomerDetailPage() {
             type: modal,
             item_name: itemName,
             amount: Number(amount),
+            due_date: modal === "utang" ? dueDate || undefined : undefined,
             note,
           });
         }
@@ -118,6 +122,9 @@ export default function CustomerDetailPage() {
           {customer.notes && <p className="mt-1 text-sm italic text-gray-500">{customer.notes}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link to={`/app/customers/${id}/statement`} className="btn btn-ghost">
+            <Printer size={18} /> Statement
+          </Link>
           <button className="btn btn-accent" onClick={() => openModal("utang")}>
             <ShoppingBasket size={18} /> Record Utang
           </button>
@@ -149,6 +156,27 @@ export default function CustomerDetailPage() {
         </div>
       </div>
 
+      {customer.is_overdue && (
+        <div
+          role="alert"
+          className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700"
+        >
+          <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+          <span>
+            <strong>{peso(customer.overdue_amount)}</strong> is past its due date.
+            {customer.interest_amount > 0 && (
+              <>
+                {" "}
+                Interest of <strong>{peso(customer.interest_amount)}</strong> has been added to the balance.
+              </>
+            )}
+          </span>
+        </div>
+      )}
+      {!customer.is_overdue && customer.next_due_date && customer.balance > 0 && (
+        <p className="mt-4 text-sm text-gray-600">Next due date: {formatDay(customer.next_due_date)}</p>
+      )}
+
       <Notice message={message} onClose={() => setMessage("")} />
 
       <section className="card mt-6 overflow-x-auto">
@@ -167,6 +195,7 @@ export default function CustomerDetailPage() {
                 <th className="p-3">Date</th>
                 <th className="p-3">Details</th>
                 <th className="p-3">Type</th>
+                <th className="p-3">Due</th>
                 <th className="p-3 text-right">Amount</th>
                 <th className="p-3"></th>
               </tr>
@@ -184,15 +213,26 @@ export default function CustomerDetailPage() {
                   <td className="p-3">
                     <span
                       className={`badge ${
-                        t.type === "utang"
+                        t.is_interest
+                          ? "badge-amber"
+                          : t.type === "utang"
                           ? "badge-red"
                           : t.type === "payment"
                           ? "badge-green"
                           : "badge-gray"
                       }`}
                     >
-                      {t.type === "utang" ? "Utang" : t.type === "payment" ? "Payment" : "Paid purchase"}
+                      {t.is_interest ? "Interest" : t.type === "utang" ? "Utang" : t.type === "payment" ? "Payment" : "Paid purchase"}
                     </span>
+                  </td>
+                  <td className="p-3 whitespace-nowrap">
+                    {t.type === "utang" && t.due_date ? (
+                      <span className={isPastDue(t.due_date) && customer.balance > 0 ? "font-semibold text-red-700" : "text-gray-600"}>
+                        {formatDay(t.due_date)}
+                      </span>
+                    ) : (
+                      <span className="text-gray-400">-</span>
+                    )}
                   </td>
                   <td
                     className={`p-3 text-right font-semibold ${
@@ -207,13 +247,15 @@ export default function CustomerDetailPage() {
                     {peso(t.amount)}
                   </td>
                   <td className="p-3 text-right">
-                    <button
-                      className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
-                      onClick={() => handleRemove(t)}
-                      aria-label="Remove entry"
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                    {!t.is_interest && (
+                      <button
+                        className="rounded p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                        onClick={() => handleRemove(t)}
+                        aria-label="Remove entry"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -336,6 +378,30 @@ export default function CustomerDetailPage() {
                   <p className="mt-1 text-xs text-gray-500">Enter less than the balance for a partial payment.</p>
                 </div>
               </>
+            )}
+
+            {modal === "utang" && (
+              <div>
+                <label className="mb-1 block text-sm font-medium">Due date (optional)</label>
+                <input
+                  className="field"
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                />
+                <div className="mt-2 flex gap-2 text-xs">
+                  {[7, 15, 30].map((days) => (
+                    <button
+                      key={days}
+                      type="button"
+                      className="rounded-full border border-[#d9d4c7] px-2.5 py-1 hover:bg-[#f3efe4]"
+                      onClick={() => setDueDate(addDays(days))}
+                    >
+                      +{days} days
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
 
             <div>

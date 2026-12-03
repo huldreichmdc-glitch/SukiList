@@ -5,7 +5,7 @@ const router = express.Router();
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 
-const LIST_COLUMNS = `id, name, category, price, stock, low_stock_level, created_at,
+const LIST_COLUMNS = `id, name, category, price, cost_price, stock, low_stock_level, created_at,
   (image_data IS NOT NULL) AS has_image, image_version`;
 
 function withImageUrl(row) {
@@ -20,6 +20,12 @@ function validate(body) {
   const { name, category, price, stock, low_stock_level } = body;
   if (typeof name !== "string" || !name.trim()) return "Product name is required.";
   if (!Number.isFinite(Number(price)) || Number(price) < 0) return "Price must be 0 or more.";
+  if (
+    body.cost_price !== undefined &&
+    body.cost_price !== "" &&
+    (!Number.isFinite(Number(body.cost_price)) || Number(body.cost_price) < 0)
+  )
+    return "Cost price must be 0 or more.";
   if (!Number.isInteger(Number(stock)) || Number(stock) < 0) return "Stock must be a whole number, 0 or more.";
   if (
     low_stock_level !== undefined &&
@@ -27,6 +33,10 @@ function validate(body) {
   )
     return "Low-stock level must be a whole number, 0 or more.";
   return null;
+}
+
+function costOf(body) {
+  return body.cost_price === undefined || body.cost_price === "" ? 0 : Number(body.cost_price);
 }
 
 function parseImage(dataUrl) {
@@ -105,13 +115,14 @@ router.post("/", async (req, res) => {
 
     const [result] = await db.query(
       `INSERT INTO products
-         (user_id, name, category, price, stock, low_stock_level, image_data, image_type, image_version)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (user_id, name, category, price, cost_price, stock, low_stock_level, image_data, image_type, image_version)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.user.id,
         name.trim(),
         (category || "General").trim(),
         Number(price),
+        costOf(req.body),
         Number(stock),
         low_stock_level === undefined || low_stock_level === "" ? 5 : Number(low_stock_level),
         picture ? picture.buffer : null,
@@ -153,12 +164,13 @@ router.put("/:id", async (req, res) => {
 
     const [result] = await db.query(
       `UPDATE products
-       SET name = ?, category = ?, price = ?, stock = ?, low_stock_level = ?${imageSql}
+       SET name = ?, category = ?, price = ?, cost_price = ?, stock = ?, low_stock_level = ?${imageSql}
        WHERE id = ? AND user_id = ?`,
       [
         name.trim(),
         (category || "General").trim(),
         Number(price),
+        costOf(req.body),
         Number(stock),
         low_stock_level === undefined || low_stock_level === "" ? 5 : Number(low_stock_level),
         ...imageParams,

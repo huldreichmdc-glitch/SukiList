@@ -24,6 +24,11 @@ router.delete("/:id", async (req, res) => {
     }
     const tx = rows[0];
 
+    if (tx.is_interest) {
+      await conn.rollback();
+      return res.status(400).json({ message: "Interest charges are added automatically and can't be removed." });
+    }
+
     if ((tx.type === "utang" || tx.type === "sale") && tx.product_id && tx.quantity) {
       await conn.query("UPDATE products SET stock = stock + ? WHERE id = ? AND user_id = ?", [
         tx.quantity,

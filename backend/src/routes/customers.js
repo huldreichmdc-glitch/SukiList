@@ -6,11 +6,150 @@ const router = express.Router();
 const CUSTOMER_SELECT = `
   SELECT c.*,
     COALESCE(SUM(CASE WHEN t.type = 'utang'   THEN t.amount END), 0) AS total_utang,
+    COALESCE(SUM(CASE WHEN t.type = 'utang' AND t.is_interest = 1 THEN t.amount END), 0) AS total_interest,
     COALESCE(SUM(CASE WHEN t.type = 'payment' THEN t.amount END), 0) AS total_paid,
     COALESCE(SUM(CASE t.type WHEN 'utang' THEN t.amount WHEN 'payment' THEN -t.amount ELSE 0 END), 0) AS balance
   FROM customers c
   LEFT JOIN transactions t ON t.customer_id = c.id
 `;
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function parseDueDate(value) {
+  if (value === undefined || value === null || value === "") return { value: null };
+  if (typeof value !== "string" || !DATE_RE.test(value) || Number.isNaN(Date.parse(value)))
+    return { error: "Due date is not valid." };
+  return { value };
+}
+
+function todayString() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function daysBetween(fromDate, toDate) {
+  const [fy, fm, fd] = fromDate.split("-").map(Number);
+  const [ty, tm, td] = toDate.split("-").map(Number);
+  return Math.floor((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86400000);
+}
+
+function summarizeDue(entries, today, rate = 0) {
+  const sorted = [...entries].sort((a, b) => a.id - b.id);
+  let paid = sorted.filter((t) => t.type === "payment").reduce((sum, t) => sum + Number(t.amount), 0);
+  const charged = sorted
+    .filter((t) => t.type === "utang" && t.is_interest)
+    .reduce((sum, t) => sum + Number(t.amount), 0);
+  let overdueAmount = 0;
+  let interest = 0;
+  let nextDue = null;
+  for (const t of sorted) {
+    if (t.type !== "utang") continue;
+    const amount = Number(t.amount);
+    const covered = Math.min(paid, amount);
+    paid -= covered;
+    const remaining = Math.round((amount - covered) * 100) / 100;
+    if (remaining <= 0.001 || !t.due_date) continue;
+    if (t.due_date < today) {
+      overdueAmount += remaining;
+      const months = Math.ceil(daysBetween(t.due_date, today) / 30);
+      interest += remaining * (Number(rate) / 100) * months;
+    }
+    if (!nextDue || t.due_date < nextDue) nextDue = t.due_date;
+  }
+  return {
+    overdue_amount: Math.round(overdueAmount * 100) / 100,
+    interest_amount: Math.max(0, Math.round((interest - charged) * 100) / 100),
+    next_due_date: nextDue,
+    is_overdue: overdueAmount > 0,
+  };
+}
+
+async function loadDueMap(userId, ids) {
+  if (!ids.length) return new Map();
+  const [rateRows] = await db.query("SELECT interest_rate FROM users WHERE id = ?", [userId]);
+  const rate = rateRows.length ? Number(rateRows[0].interest_rate) : 0;
+  const [rows] = await db.query(
+    `SELECT t.id, t.customer_id, t.type, t.amount, t.is_interest, DATE_FORMAT(t.due_date, '%Y-%m-%d') AS due_date
+     FROM transactions t
+     JOIN customers c ON c.id = t.customer_id
+     WHERE c.user_id = ? AND t.customer_id IN (?) AND t.type IN ('utang', 'payment')`,
+    [userId, ids]
+  );
+  const grouped = new Map();
+  for (const row of rows) {
+    if (!grouped.has(row.customer_id)) grouped.set(row.customer_id, []);
+    grouped.get(row.customer_id).push(row);
+  }
+  const today = todayString();
+  const result = new Map();
+  for (const id of ids) result.set(id, summarizeDue(grouped.get(id) || [], today, rate));
+  return result;
+}
+
+function withTotalDue(c) {
+  return { ...c, interest_amount: Number(c.total_interest || 0), total_due: Number(c.balance) };
+}
+
+async function accrueInterest(userId, onlyCustomerId = null) {
+  const [rateRows] = await db.query("SELECT interest_rate FROM users WHERE id = ?", [userId]);
+  const rate = rateRows.length ? Number(rateRows[0].interest_rate) : 0;
+  if (!(rate > 0)) return;
+
+  let sql = `SELECT t.id, t.customer_id, t.type, t.amount, t.is_interest, DATE_FORMAT(t.due_date, '%Y-%m-%d') AS due_date
+             FROM transactions t
+             JOIN customers c ON c.id = t.customer_id
+             WHERE c.user_id = ? AND c.is_walkin = 0 AND t.type IN ('utang', 'payment')`;
+  const params = [userId];
+  if (onlyCustomerId) {
+    sql += " AND t.customer_id = ?";
+    params.push(onlyCustomerId);
+  }
+  const [rows] = await db.query(sql, params);
+
+  const grouped = new Map();
+  for (const row of rows) {
+    if (!grouped.has(row.customer_id)) grouped.set(row.customer_id, []);
+    grouped.get(row.customer_id).push(row);
+  }
+
+  const today = todayString();
+  for (const [customerId, entries] of grouped) {
+    if (summarizeDue(entries, today, rate).interest_amount < 0.01) continue;
+
+    const conn = await db.getConnection();
+    try {
+      await conn.beginTransaction();
+      const [locked] = await conn.query(
+        "SELECT id FROM customers WHERE id = ? AND user_id = ? AND is_walkin = 0 FOR UPDATE",
+        [customerId, userId]
+      );
+      if (!locked.length) {
+        await conn.rollback();
+        continue;
+      }
+      const [fresh] = await conn.query(
+        `SELECT id, type, amount, is_interest, DATE_FORMAT(due_date, '%Y-%m-%d') AS due_date
+         FROM transactions WHERE customer_id = ? AND type IN ('utang', 'payment')`,
+        [customerId]
+      );
+      const pending = summarizeDue(fresh, today, rate).interest_amount;
+      if (pending >= 0.01) {
+        await conn.query(
+          `INSERT INTO transactions (customer_id, type, item_name, amount, is_interest, note)
+           VALUES (?, 'utang', 'Interest charge', ?, 1, ?)`,
+          [customerId, pending, `${rate}% per month on overdue utang`]
+        );
+      }
+      await conn.commit();
+    } catch (error) {
+      await conn.rollback();
+      console.error(error);
+    } finally {
+      conn.release();
+    }
+  }
+}
 
 function validate(body) {
   if (typeof body.full_name !== "string" || !body.full_name.trim())
@@ -21,6 +160,7 @@ function validate(body) {
 router.get("/", async (req, res) => {
   try {
     const { search, hasBalance } = req.query;
+    await accrueInterest(req.user.id);
     let sql = CUSTOMER_SELECT + " WHERE c.user_id = ? AND c.is_walkin = 0";
     const params = [req.user.id];
 
@@ -33,7 +173,10 @@ router.get("/", async (req, res) => {
     sql += " ORDER BY balance DESC, c.full_name ASC";
 
     const [rows] = await db.query(sql, params);
-    res.json(rows);
+    const dueMap = await loadDueMap(req.user.id, rows.map((r) => r.id));
+    const withDue = rows.map((r) => withTotalDue({ ...r, ...dueMap.get(r.id) }));
+    if (req.query.overdue === "1") return res.json(withDue.filter((r) => r.is_overdue));
+    res.json(withDue);
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Failed to load customers." });
@@ -46,6 +189,7 @@ router.get("/:id", async (req, res) => {
     if (!Number.isInteger(id) || id < 1)
       return res.status(400).json({ message: "Invalid customer ID." });
 
+    await accrueInterest(req.user.id, id);
     const [customers] = await db.query(
       CUSTOMER_SELECT + " WHERE c.id = ? AND c.user_id = ? AND c.is_walkin = 0 GROUP BY c.id",
       [id, req.user.id]
@@ -53,10 +197,13 @@ router.get("/:id", async (req, res) => {
     if (!customers.length) return res.status(404).json({ message: "Customer not found." });
 
     const [transactions] = await db.query(
-      "SELECT * FROM transactions WHERE customer_id = ? ORDER BY created_at DESC, id DESC",
+      `SELECT id, customer_id, type, product_id, item_name, quantity, amount, note, created_at, is_interest,
+              DATE_FORMAT(due_date, '%Y-%m-%d') AS due_date
+       FROM transactions WHERE customer_id = ? ORDER BY created_at DESC, id DESC`,
       [id]
     );
-    res.json({ ...customers[0], transactions });
+    const dueMap = await loadDueMap(req.user.id, [id]);
+    res.json({ ...withTotalDue({ ...customers[0], ...dueMap.get(id) }), transactions });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Failed to load customer." });
@@ -128,6 +275,8 @@ router.post("/:id/utang", async (req, res) => {
 
   const { product_id, quantity, item_name, amount, note } = req.body;
   const entryType = req.body.type === "sale" ? "sale" : "utang";
+  const due = entryType === "utang" ? parseDueDate(req.body.due_date) : { value: null };
+  if (due.error) return res.status(400).json({ message: due.error });
   const conn = await db.getConnection();
 
   try {
@@ -150,7 +299,7 @@ router.post("/:id/utang", async (req, res) => {
       }
 
       const [products] = await conn.query(
-        "SELECT id, name, price, stock FROM products WHERE id = ? AND user_id = ? FOR UPDATE",
+        "SELECT id, name, price, cost_price, stock FROM products WHERE id = ? AND user_id = ? FOR UPDATE",
         [Number(product_id), req.user.id]
       );
       if (!products.length) {
@@ -168,9 +317,19 @@ router.post("/:id/utang", async (req, res) => {
       const total = Number(product.price) * qty;
       await conn.query("UPDATE products SET stock = stock - ? WHERE id = ?", [qty, product.id]);
       await conn.query(
-        `INSERT INTO transactions (customer_id, type, product_id, item_name, quantity, amount, note)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [customerId, entryType, product.id, product.name, qty, total, note || null]
+        `INSERT INTO transactions (customer_id, type, product_id, item_name, quantity, amount, unit_cost, due_date, note)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          customerId,
+          entryType,
+          product.id,
+          product.name,
+          qty,
+          total,
+          Number(product.cost_price) > 0 ? Number(product.cost_price) : null,
+          due.value,
+          note || null,
+        ]
       );
     } else {
       const total = Number(amount);
@@ -179,9 +338,9 @@ router.post("/:id/utang", async (req, res) => {
         return res.status(400).json({ message: "Enter an item name and an amount above 0." });
       }
       await conn.query(
-        `INSERT INTO transactions (customer_id, type, item_name, amount, note)
-         VALUES (?, ?, ?, ?, ?)`,
-        [customerId, entryType, item_name.trim(), total, note || null]
+        `INSERT INTO transactions (customer_id, type, item_name, amount, due_date, note)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [customerId, entryType, item_name.trim(), total, due.value, note || null]
       );
     }
 
@@ -204,6 +363,12 @@ router.post("/:id/payments", async (req, res) => {
   const amount = Number(req.body.amount);
   if (!Number.isFinite(amount) || amount <= 0)
     return res.status(400).json({ message: "Payment must be above 0." });
+
+  try {
+    await accrueInterest(req.user.id, customerId);
+  } catch (error) {
+    console.error(error);
+  }
 
   const conn = await db.getConnection();
   try {
@@ -249,3 +414,6 @@ router.post("/:id/payments", async (req, res) => {
 });
 
 module.exports = router;
+module.exports.todayString = todayString;
+module.exports.summarizeDue = summarizeDue;
+module.exports.accrueInterest = accrueInterest;

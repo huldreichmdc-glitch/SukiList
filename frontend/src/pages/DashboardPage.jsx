@@ -9,11 +9,13 @@ import {
   Package,
   Receipt,
   CheckCircle2,
+  PiggyBank,
+  Clock,
 } from "lucide-react";
 import api from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import EmptyState from "../components/EmptyState";
-import { peso, formatDate } from "../utils";
+import { peso, formatDate, formatDay } from "../utils";
 
 function StatCard({ icon: Icon, label, value, hint, chip }) {
   return (
@@ -33,6 +35,8 @@ function StatCard({ icon: Icon, label, value, hint, chip }) {
 function describe(t) {
   const qty = t.quantity ? `${t.quantity} × ` : "";
   if (t.type === "payment") return { badge: "Payment", tone: "badge-green", text: "made a payment" };
+  if (t.is_interest)
+    return { badge: "Interest", tone: "badge-amber", text: "was charged interest" };
   if (t.type === "sale")
     return { badge: "Paid", tone: "badge-gray", text: `bought ${qty}${t.item_name}` };
   return { badge: "Utang", tone: "badge-red", text: `took ${qty}${t.item_name}` };
@@ -80,7 +84,43 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      <div className="mt-6 grid gap-4 md:grid-cols-3">
+      {data.overdue_count > 0 && (
+        <div
+          role="alert"
+          className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          <span className="flex items-center gap-2">
+            <Clock size={18} className="shrink-0" />
+            <span>
+              <strong>{data.overdue_count}</strong> {data.overdue_count === 1 ? "customer has" : "customers have"}{" "}
+              overdue utang totaling <strong>{peso(data.overdue_total)}</strong>
+              {data.overdue_interest > 0 && (
+                <>
+                  {" "}
+                  including <strong>{peso(data.overdue_interest)}</strong> interest
+                </>
+              )}
+              .
+            </span>
+          </span>
+          <Link to="/app/customers" className="font-semibold underline">
+            View customers
+          </Link>
+        </div>
+      )}
+
+      <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          icon={PiggyBank}
+          label="Estimated Profit"
+          value={peso(data.total_profit)}
+          hint={
+            data.profit_coverage > 0
+              ? `${peso(data.month_profit)} this month · based on ${Math.round(data.profit_coverage * 100)}% of sales with a cost price`
+              : "Add a cost price to your products to see profit"
+          }
+          chip="bg-leaf-50 text-leaf-700"
+        />
         <StatCard
           icon={TrendingUp}
           label="Total Store Sales"
@@ -103,6 +143,27 @@ export default function DashboardPage() {
           chip={data.low_stock_count > 0 ? "bg-red-50 text-red-700" : "bg-leaf-50 text-leaf-700"}
         />
       </div>
+
+      {data.overdue_customers.length > 0 && (
+        <section className="card mt-6 p-5">
+          <h2 className="mb-1 flex items-center gap-2 text-lg font-bold">
+            <Clock size={18} className="text-red-600" /> Overdue utang
+          </h2>
+          <ul className="divide-y divide-[#eee8d8]">
+            {data.overdue_customers.map((c) => (
+              <li key={c.id} className="flex items-center justify-between py-2.5 text-sm">
+                <span>
+                  <Link to={`/app/customers/${c.id}`} className="font-medium hover:text-leaf-700">
+                    {c.full_name}
+                  </Link>
+                  <span className="text-gray-500"> · since {formatDay(c.next_due_date)}</span>
+                </span>
+                <span className="badge badge-red">{peso(c.overdue_amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <section className="card p-5">

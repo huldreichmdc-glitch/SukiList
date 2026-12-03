@@ -24,6 +24,7 @@ app.use("/api/customers", requireAuth, require("./routes/customers"));
 app.use("/api/transactions", requireAuth, require("./routes/transactions"));
 app.use("/api/sales", requireAuth, require("./routes/sales"));
 app.use("/api/dashboard", requireAuth, require("./routes/dashboard"));
+app.use("/api/settings", requireAuth, require("./routes/settings"));
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {

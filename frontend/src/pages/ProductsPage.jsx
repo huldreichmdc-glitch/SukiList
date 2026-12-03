@@ -7,7 +7,7 @@ import EmptyState from "../components/EmptyState";
 import ProductImage from "../components/ProductImage";
 import { peso } from "../utils";
 
-const EMPTY = { name: "", category: "", price: "", stock: "", low_stock_level: "5" };
+const EMPTY = { name: "", category: "", price: "", cost_price: "", stock: "", low_stock_level: "5" };
 
 function resizeImage(file, max = 480) {
   return new Promise((resolve, reject) => {
@@ -117,6 +117,7 @@ export default function ProductsPage() {
       name: p.name,
       category: p.category,
       price: String(p.price),
+      cost_price: Number(p.cost_price) > 0 ? String(p.cost_price) : "",
       stock: String(p.stock),
       low_stock_level: String(p.low_stock_level),
     });
@@ -139,6 +140,7 @@ export default function ProductsPage() {
       const body = {
         ...form,
         price: Number(form.price),
+        cost_price: form.cost_price === "" ? 0 : Number(form.cost_price),
         stock: Number(form.stock),
         low_stock_level: Number(form.low_stock_level),
         image: imageData || undefined,
@@ -262,6 +264,7 @@ export default function ProductsPage() {
                 <th className="p-3">Item</th>
                 <th className="p-3">Category</th>
                 <th className="p-3">Price</th>
+                <th className="p-3">Profit each</th>
                 <th className="p-3">Stock</th>
                 <th className="p-3 text-right">Actions</th>
               </tr>
@@ -277,6 +280,15 @@ export default function ProductsPage() {
                     <td className="p-3 font-medium">{p.name}</td>
                     <td className="p-3 text-gray-600">{p.category}</td>
                     <td className="p-3">{peso(p.price)}</td>
+                    <td className="p-3">
+                      {Number(p.cost_price) > 0 ? (
+                        <span className={Number(p.price) - Number(p.cost_price) < 0 ? "text-red-700" : "text-leaf-700"}>
+                          {peso(Number(p.price) - Number(p.cost_price))}
+                        </span>
+                      ) : (
+                        <span className="text-gray-400">-</span>
+                      )}
+                    </td>
                     <td className="p-3">
                       <span className={`badge ${low ? "badge-red" : "badge-green"}`}>
                         {p.stock}
@@ -428,11 +440,22 @@ export default function ProductsPage() {
                 placeholder="e.g. Beverages, Noodles, Toiletries"
               />
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-sm font-medium">Price (₱)</label>
+                <label className="mb-1 block text-sm font-medium">Selling price (₱)</label>
                 <input className="field" name="price" type="number" min="0" step="0.01" value={form.price} onChange={handleChange} required />
               </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium">Cost / puhunan (₱)</label>
+                <input className="field" name="cost_price" type="number" min="0" step="0.01" value={form.cost_price} onChange={handleChange} placeholder="What you paid" />
+              </div>
+            </div>
+            {Number(form.cost_price) > 0 && form.price !== "" && (
+              <p className="rounded-lg bg-leaf-50 px-3 py-2 text-sm text-leaf-700">
+                Profit per item: <strong>{peso(Number(form.price) - Number(form.cost_price))}</strong>
+              </p>
+            )}
+            <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-sm font-medium">Stock</label>
                 <input className="field" name="stock" type="number" min="0" step="1" value={form.stock} onChange={handleChange} required />

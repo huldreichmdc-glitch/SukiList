@@ -1,5 +1,6 @@
 const express = require("express");
 const db = require("../config/db");
+const { summarizeDue, todayString, accrueInterest } = require("./customers");
 
 const router = express.Router();
 
@@ -8,10 +9,12 @@ const round = (n) => Math.round(n * 100) / 100;
 router.get("/", async (req, res) => {
   try {
     const userId = req.user.id;
+    await accrueInterest(userId);
 
     const [[totals]] = await db.query(
       `SELECT
          COALESCE(SUM(CASE WHEN t.type = 'utang'   THEN t.amount END), 0) AS total_utang,
+         COALESCE(SUM(CASE WHEN t.type = 'utang' AND t.is_interest = 1 THEN t.amount END), 0) AS total_interest_charged,
          COALESCE(SUM(CASE WHEN t.type = 'sale'    THEN t.amount END), 0) AS total_cash_sales,
          COALESCE(SUM(CASE WHEN t.type = 'payment' THEN t.amount END), 0) AS total_collected
        FROM transactions t
@@ -19,6 +22,57 @@ router.get("/", async (req, res) => {
        WHERE c.user_id = ?`,
       [userId]
     );
+
+    const [[profit]] = await db.query(
+      `SELECT
+         COALESCE(SUM(CASE WHEN t.unit_cost IS NOT NULL AND t.quantity IS NOT NULL
+                           THEN t.amount - t.unit_cost * t.quantity END), 0) AS total_profit,
+         COALESCE(SUM(CASE WHEN t.unit_cost IS NOT NULL AND t.quantity IS NOT NULL
+                                AND t.created_at >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
+                           THEN t.amount - t.unit_cost * t.quantity END), 0) AS month_profit,
+         COALESCE(SUM(CASE WHEN t.unit_cost IS NOT NULL AND t.quantity IS NOT NULL
+                           THEN t.amount END), 0) AS tracked_sales,
+         COALESCE(SUM(t.amount), 0) AS all_sales
+       FROM transactions t
+       JOIN customers c ON c.id = t.customer_id
+       WHERE c.user_id = ? AND t.type IN ('utang', 'sale') AND t.is_interest = 0`,
+      [userId]
+    );
+
+    const [dueRows] = await db.query(
+      `SELECT t.id, t.customer_id, c.full_name, t.type, t.amount, t.is_interest,
+              DATE_FORMAT(t.due_date, '%Y-%m-%d') AS due_date
+       FROM transactions t
+       JOIN customers c ON c.id = t.customer_id
+       WHERE c.user_id = ? AND c.is_walkin = 0 AND t.type IN ('utang', 'payment')`,
+      [userId]
+    );
+    const byCustomer = new Map();
+    for (const row of dueRows) {
+      if (!byCustomer.has(row.customer_id))
+        byCustomer.set(row.customer_id, { name: row.full_name, entries: [] });
+      byCustomer.get(row.customer_id).entries.push(row);
+    }
+    const [rateRows] = await db.query("SELECT interest_rate FROM users WHERE id = ?", [userId]);
+    const rate = rateRows.length ? Number(rateRows[0].interest_rate) : 0;
+    const today = todayString();
+    const overdue = [];
+    for (const [id, info] of byCustomer) {
+      const due = summarizeDue(info.entries, today, rate);
+      if (due.is_overdue) {
+        const charged = info.entries
+          .filter((t) => t.type === "utang" && t.is_interest)
+          .reduce((sum, t) => sum + Number(t.amount), 0);
+        overdue.push({
+          id,
+          full_name: info.name,
+          overdue_amount: due.overdue_amount,
+          interest_amount: round(charged),
+          next_due_date: due.next_due_date,
+        });
+      }
+    }
+    overdue.sort((a, b) => b.overdue_amount - a.overdue_amount);
 
     const [lowStock] = await db.query(
       `SELECT id, name, category, price, stock, low_stock_level
@@ -59,11 +113,19 @@ router.get("/", async (req, res) => {
     );
 
     res.json({
-      total_sales: round(totals.total_utang + totals.total_cash_sales),
-      total_utang: totals.total_utang,
+      total_sales: round(totals.total_utang + totals.total_cash_sales - totals.total_interest_charged),
+      total_utang: round(totals.total_utang - totals.total_interest_charged),
+      total_interest_charged: totals.total_interest_charged,
       total_cash_sales: totals.total_cash_sales,
       total_collected: totals.total_collected,
       total_collectibles: round(totals.total_utang - totals.total_collected),
+      total_profit: round(Number(profit.total_profit)),
+      month_profit: round(Number(profit.month_profit)),
+      profit_coverage: Number(profit.all_sales) > 0 ? round(Number(profit.tracked_sales) / Number(profit.all_sales)) : 0,
+      overdue_count: overdue.length,
+      overdue_total: round(overdue.reduce((sum, c) => sum + c.overdue_amount, 0)),
+      overdue_interest: round(overdue.reduce((sum, c) => sum + c.interest_amount, 0)),
+      overdue_customers: overdue.slice(0, 5),
       total_customers: counts.total_customers,
       total_products: counts.total_products,
       low_stock_count: lowStock.length,

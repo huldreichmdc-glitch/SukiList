@@ -1,5 +1,5 @@
 import { NavLink, Outlet, Link, useNavigate } from "react-router-dom";
-import { LayoutDashboard, Package, Users, Store, Home, LogOut, ShoppingCart } from "lucide-react";
+import { LayoutDashboard, Package, Users, Store, Home, LogOut, ShoppingCart, Settings } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 const links = [
@@ -7,6 +7,7 @@ const links = [
   { to: "/app/sales", label: "Sales", icon: ShoppingCart },
   { to: "/app/customers", label: "Customers", icon: Users },
   { to: "/app/products", label: "Products", icon: Package },
+  { to: "/app/settings", label: "Settings", icon: Settings },
 ];
 
 const itemBase =
@@ -25,7 +26,7 @@ export default function AppLayout() {
   const initial = (user.full_name || "?").trim().charAt(0).toUpperCase();
 
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[240px_1fr]">
+    <div className="app-shell min-h-screen md:grid md:grid-cols-[240px_1fr]">
       <aside className="flex flex-col bg-leaf-900 text-white md:sticky md:top-0 md:h-screen">
         <div className="flex items-center justify-between px-5 py-4 md:block md:pb-3 md:pt-6">
           <Link to="/" className="flex items-center gap-2 font-display text-2xl font-bold">

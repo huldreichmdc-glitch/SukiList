@@ -79,6 +79,29 @@ section[id] {
   }
 }
 
+@media print {
+  body {
+    background: #fff !important;
+  }
+  aside,
+  .no-print {
+    display: none !important;
+  }
+  .app-shell {
+    display: block !important;
+  }
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  .statement {
+    border: none !important;
+    box-shadow: none !important;
+    max-width: none !important;
+    padding: 0 !important;
+  }
+}
+
 @layer components {
   .field {
     width: 100%;

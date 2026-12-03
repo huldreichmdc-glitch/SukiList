@@ -81,7 +81,7 @@ router.post("/", async (req, res) => {
       }
 
       const [products] = await conn.query(
-        "SELECT id, name, price, stock FROM products WHERE id = ? AND user_id = ? FOR UPDATE",
+        "SELECT id, name, price, cost_price, stock FROM products WHERE id = ? AND user_id = ? FOR UPDATE",
         [Number(product_id), req.user.id]
       );
       if (!products.length) {
@@ -99,9 +99,17 @@ router.post("/", async (req, res) => {
       const total = Math.round(Number(product.price) * qty * 100) / 100;
       await conn.query("UPDATE products SET stock = stock - ? WHERE id = ?", [qty, product.id]);
       await conn.query(
-        `INSERT INTO transactions (customer_id, type, product_id, item_name, quantity, amount, note)
-         VALUES (?, 'sale', ?, ?, ?, ?, ?)`,
-        [customerId, product.id, product.name, qty, total, note || null]
+        `INSERT INTO transactions (customer_id, type, product_id, item_name, quantity, amount, unit_cost, note)
+         VALUES (?, 'sale', ?, ?, ?, ?, ?, ?)`,
+        [
+          customerId,
+          product.id,
+          product.name,
+          qty,
+          total,
+          Number(product.cost_price) > 0 ? Number(product.cost_price) : null,
+          note || null,
+        ]
       );
     } else {
       const total = Number(amount);

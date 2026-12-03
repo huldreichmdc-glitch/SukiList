@@ -5,7 +5,7 @@ import api, { errorMessage } from "../services/api";
 import Modal from "../components/Modal";
 import Notice from "../components/Notice";
 import EmptyState from "../components/EmptyState";
-import { peso } from "../utils";
+import { peso, formatDay } from "../utils";
 
 const EMPTY = { full_name: "", phone: "", address: "", notes: "" };
 
@@ -13,6 +13,7 @@ export default function CustomersPage() {
   const [customers, setCustomers] = useState([]);
   const [search, setSearch] = useState("");
   const [hasBalance, setHasBalance] = useState(false);
+  const [overdueOnly, setOverdueOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
 
@@ -26,7 +27,8 @@ export default function CustomersPage() {
     try {
       setLoading(true);
       const res = await api.get("/customers", {
-        params: { search: search || undefined, hasBalance: hasBalance ? 1 : undefined },
+        params: { search: search || undefined, hasBalance: hasBalance ? 1 : undefined,
+          overdue: overdueOnly ? 1 : undefined },
       });
       setCustomers(res.data);
     } catch (err) {
@@ -38,7 +40,7 @@ export default function CustomersPage() {
 
   useEffect(() => {
     loadCustomers();
-  }, [search, hasBalance]);
+  }, [search, hasBalance, overdueOnly]);
 
   function openAdd() {
     setEditingId(null);
@@ -117,6 +119,10 @@ export default function CustomersPage() {
           <input type="checkbox" checked={hasBalance} onChange={(e) => setHasBalance(e.target.checked)} />
           Only those with balance
         </label>
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input type="checkbox" checked={overdueOnly} onChange={(e) => setOverdueOnly(e.target.checked)} />
+          Overdue only
+        </label>
       </div>
 
       <Notice message={message} onClose={() => setMessage("")} />
@@ -129,12 +135,12 @@ export default function CustomersPage() {
             icon={Users}
             title="No customers found"
             text={
-              search || hasBalance
+              search || hasBalance || overdueOnly
                 ? "Nothing matches. Try clearing the search or the balance filter."
                 : "Add your first suki to start recording utang and payments."
             }
           >
-            {!search && !hasBalance && (
+            {!search && !hasBalance && !overdueOnly && (
               <button className="btn btn-primary" onClick={openAdd}>
                 <Plus size={18} /> Add Customer
               </button>
@@ -168,6 +174,15 @@ export default function CustomersPage() {
                     <span className={`badge ${c.balance > 0 ? "badge-amber" : "badge-green"}`}>
                       {c.balance > 0 ? peso(c.balance) : "Paid up"}
                     </span>
+                    {c.is_overdue && (
+                      <span className="badge badge-red ml-2">
+                        Overdue {peso(c.overdue_amount)}
+                        {c.interest_amount > 0 ? ` + ${peso(c.interest_amount)} interest` : ""}
+                      </span>
+                    )}
+                    {!c.is_overdue && c.balance > 0 && c.next_due_date && (
+                      <p className="mt-1 text-xs text-gray-500">Due {formatDay(c.next_due_date)}</p>
+                    )}
                   </td>
                   <td className="p-3">
                     <div className="flex justify-end gap-2">

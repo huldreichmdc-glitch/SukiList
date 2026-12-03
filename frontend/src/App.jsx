@@ -9,6 +9,8 @@ import DashboardPage from "./pages/DashboardPage";
 import ProductsPage from "./pages/ProductsPage";
 import CustomersPage from "./pages/CustomersPage";
 import SalesPage from "./pages/SalesPage";
+import SettingsPage from "./pages/SettingsPage";
+import StatementPage from "./pages/StatementPage";
 import CustomerDetailPage from "./pages/CustomerDetailPage";
 
 export default function App() {
@@ -26,7 +28,9 @@ export default function App() {
               <Route path="sales" element={<SalesPage />} />
               <Route path="customers" element={<CustomersPage />} />
               <Route path="customers/:id" element={<CustomerDetailPage />} />
+              <Route path="customers/:id/statement" element={<StatementPage />} />
               <Route path="products" element={<ProductsPage />} />
+              <Route path="settings" element={<SettingsPage />} />
             </Route>
           </Route>
 
