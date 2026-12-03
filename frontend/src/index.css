@@ -16,11 +16,18 @@
   --color-ink: #1f2a24;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   margin: 0;
   background-color: #faf7f0;
+  background-image: url("/bg-pattern.svg");
+  background-attachment: fixed;
   color: var(--color-ink);
   font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 
 button {
@@ -31,69 +38,165 @@ button:disabled {
   cursor: not-allowed;
 }
 
-@layer components {
-.field {
-  width: 100%;
-  border-radius: 0.6rem;
-  border: 1px solid #d9d4c7;
-  background: #fff;
-  padding: 0.6rem 0.8rem;
-  font-size: 0.95rem;
-}
-.field:focus {
+a:focus-visible,
+button:focus-visible,
+select:focus-visible {
   outline: 2px solid var(--color-leaf-600);
-  outline-offset: 1px;
-  border-color: transparent;
+  outline-offset: 2px;
 }
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  border-radius: 0.6rem;
-  padding: 0.6rem 1rem;
-  font-weight: 600;
-  font-size: 0.92rem;
-  transition: background-color 0.15s, transform 0.05s;
+
+section[id] {
+  scroll-margin-top: 5rem;
 }
-.btn:active:not(:disabled) {
-  transform: translateY(1px);
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
-.btn-primary {
-  background: var(--color-leaf-700);
-  color: #fff;
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
-.btn-primary:hover:not(:disabled) {
-  background: var(--color-leaf-900);
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .fade-in,
+  .rise-in {
+    animation: none !important;
+  }
 }
-.btn-primary:disabled {
-  opacity: 0.5;
-}
-.btn-accent {
-  background: var(--color-suki-400);
-  color: #3a2300;
-}
-.btn-accent:hover:not(:disabled) {
-  background: var(--color-suki-500);
-}
-.btn-ghost {
-  background: #fff;
-  border: 1px solid #d9d4c7;
-}
-.btn-ghost:hover:not(:disabled) {
-  background: #f3efe4;
-}
-.btn-danger {
-  background: #fff;
-  border: 1px solid #f0c4c4;
-  color: #b42318;
-}
-.btn-danger:hover:not(:disabled) {
-  background: #fdecec;
-}
-.card {
-  border-radius: 1rem;
-  border: 1px solid #e8e2d2;
-  background: #fff;
-}
+
+@layer components {
+  .field {
+    width: 100%;
+    border-radius: 0.6rem;
+    border: 1px solid #d9d4c7;
+    background: #fff;
+    padding: 0.6rem 0.8rem;
+    font-size: 0.95rem;
+    transition: border-color 0.15s;
+  }
+  .field::placeholder {
+    color: #9a9a90;
+  }
+  .field:hover {
+    border-color: #bfb9a8;
+  }
+  .field:focus {
+    outline: 2px solid var(--color-leaf-600);
+    outline-offset: 1px;
+    border-color: transparent;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    border-radius: 0.6rem;
+    padding: 0.6rem 1rem;
+    font-weight: 600;
+    font-size: 0.92rem;
+    transition: background-color 0.15s, transform 0.05s;
+  }
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  .btn-primary {
+    background: var(--color-leaf-700);
+    color: #fff;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--color-leaf-900);
+  }
+  .btn-primary:disabled {
+    opacity: 0.5;
+  }
+  .btn-accent {
+    background: var(--color-suki-400);
+    color: #3a2300;
+  }
+  .btn-accent:hover:not(:disabled) {
+    background: var(--color-suki-500);
+  }
+  .btn-ghost {
+    background: #fff;
+    border: 1px solid #d9d4c7;
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: #f3efe4;
+  }
+  .btn-ghost:disabled {
+    opacity: 0.5;
+  }
+  .btn-danger {
+    background: #fff;
+    border: 1px solid #f0c4c4;
+    color: #b42318;
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: #fdecec;
+  }
+  .card {
+    border-radius: 1rem;
+    border: 1px solid #e8e2d2;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(31, 42, 36, 0.04);
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 9999px;
+    padding: 0.1rem 0.6rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+    white-space: nowrap;
+  }
+  .badge-green {
+    background: var(--color-leaf-50);
+    color: var(--color-leaf-700);
+  }
+  .badge-red {
+    background: #fdecec;
+    color: #b42318;
+  }
+  .badge-amber {
+    background: var(--color-suki-100);
+    color: var(--color-suki-600);
+  }
+  .badge-gray {
+    background: #f1eee5;
+    color: #5b5a52;
+  }
+  .card table thead th {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .card table tbody tr {
+    transition: background-color 0.12s;
+  }
+  .card table tbody tr:hover {
+    background: #fbf9f3;
+  }
+  .fade-in {
+    animation: fade-in 0.15s ease-out;
+  }
+  .rise-in {
+    animation: rise-in 0.18s ease-out;
+  }
 }

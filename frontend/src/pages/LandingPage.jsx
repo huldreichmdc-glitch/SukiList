@@ -54,7 +54,7 @@ export default function LandingPage() {
   const startPath = user ? "/app" : "/register";
 
   return (
-    <div className="min-h-screen bg-[#faf7f0]">
+    <div className="min-h-screen">
       <header className="sticky top-0 z-40 border-b border-[#e8e2d2] bg-[#faf7f0]/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4">
           <a href="#top" className="flex items-center gap-2 font-display text-2xl font-bold text-leaf-700">

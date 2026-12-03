@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { Plus, Pencil, Trash2, Search, ImagePlus } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, ImagePlus, ShoppingCart, Package } from "lucide-react";
 import api, { errorMessage } from "../services/api";
 import Modal from "../components/Modal";
+import Notice from "../components/Notice";
+import EmptyState from "../components/EmptyState";
 import ProductImage from "../components/ProductImage";
 import { peso } from "../utils";
 
@@ -47,6 +49,14 @@ export default function ProductsPage() {
   const [preview, setPreview] = useState(null);
   const [imageData, setImageData] = useState(null);
   const [removeImage, setRemoveImage] = useState(false);
+
+  const [sellProduct, setSellProduct] = useState(null);
+  const [sellQty, setSellQty] = useState("1");
+  const [sellCustomer, setSellCustomer] = useState("");
+  const [sellNote, setSellNote] = useState("");
+  const [sellSaving, setSellSaving] = useState(false);
+  const [sellError, setSellError] = useState("");
+  const [customers, setCustomers] = useState([]);
 
   async function handlePickImage(e) {
     const file = e.target.files[0];
@@ -158,12 +168,49 @@ export default function ProductsPage() {
     }
   }
 
+  async function openSell(p) {
+    setSellProduct(p);
+    setSellQty("1");
+    setSellCustomer("");
+    setSellNote("");
+    setSellError("");
+    try {
+      const res = await api.get("/customers");
+      setCustomers(res.data);
+    } catch (err) {
+      setCustomers([]);
+    }
+  }
+
+  async function handleSell(e) {
+    e.preventDefault();
+    const qty = Number(sellQty);
+    const total = sellProduct.price * qty;
+    try {
+      setSellSaving(true);
+      setSellError("");
+      await api.post("/sales", {
+        product_id: sellProduct.id,
+        quantity: qty,
+        customer_id: sellCustomer ? Number(sellCustomer) : undefined,
+        note: sellNote,
+      });
+      setMessage(`Sold ${qty} × ${sellProduct.name} for ${peso(total)}.`);
+      setSellProduct(null);
+      await loadProducts();
+    } catch (err) {
+      setSellError(errorMessage(err, "Unable to save the sale."));
+    } finally {
+      setSellSaving(false);
+    }
+  }
+
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-3xl font-bold">Products</h1>
-          <p className="mt-1 text-gray-600">Your inventory: prices and stock on the shelf.</p>
+          <p className="mt-1 text-gray-600">Your inventory. Click Sell when someone buys an item and pays right away.</p>
         </div>
         <button className="btn btn-primary" onClick={openAdd}>
           <Plus size={18} /> Add Product
@@ -186,17 +233,27 @@ export default function ProductsPage() {
         </label>
       </div>
 
-      {message && (
-        <p className="mt-4 rounded-lg bg-leaf-50 px-4 py-2 text-sm text-leaf-700" role="status">
-          {message}
-        </p>
-      )}
+      <Notice message={message} onClose={() => setMessage("")} />
 
       <div className="card mt-5 overflow-x-auto">
         {loading ? (
           <p className="p-5">Loading products...</p>
         ) : products.length === 0 ? (
-          <p className="p-5 text-gray-600">No products found.</p>
+          <EmptyState
+            icon={Package}
+            title="No products found"
+            text={
+              search || lowOnly
+                ? "Nothing matches. Try clearing the search or the low-stock filter."
+                : "Add your first product to start tracking prices and stock."
+            }
+          >
+            {!search && !lowOnly && (
+              <button className="btn btn-primary" onClick={openAdd}>
+                <Plus size={18} /> Add Product
+              </button>
+            )}
+          </EmptyState>
         ) : (
           <table className="w-full text-left text-sm">
             <thead className="bg-[#f6f2e6] text-gray-600">
@@ -221,17 +278,21 @@ export default function ProductsPage() {
                     <td className="p-3 text-gray-600">{p.category}</td>
                     <td className="p-3">{peso(p.price)}</td>
                     <td className="p-3">
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 font-semibold ${
-                          low ? "bg-red-50 text-red-700" : "bg-leaf-50 text-leaf-700"
-                        }`}
-                      >
+                      <span className={`badge ${low ? "badge-red" : "badge-green"}`}>
                         {p.stock}
                         {low ? " · low" : ""}
                       </span>
                     </td>
                     <td className="p-3">
                       <div className="flex justify-end gap-2">
+                        <button
+                          className="btn btn-accent px-3 py-1.5"
+                          onClick={() => openSell(p)}
+                          disabled={p.stock < 1}
+                          title={p.stock < 1 ? "Out of stock" : undefined}
+                        >
+                          <ShoppingCart size={15} /> Sell
+                        </button>
                         <button className="btn btn-ghost px-3 py-1.5" onClick={() => openEdit(p)}>
                           <Pencil size={15} /> Edit
                         </button>
@@ -247,6 +308,89 @@ export default function ProductsPage() {
           </table>
         )}
       </div>
+
+      {sellProduct && (
+        <Modal title="Record Sale" onClose={() => setSellProduct(null)}>
+          <form onSubmit={handleSell} className="space-y-3">
+            <div className="flex items-center gap-3 rounded-lg bg-[#f6f2e6] p-3">
+              <ProductImage src={sellProduct.image_url} size={56} />
+              <div className="text-sm">
+                <p className="font-semibold">{sellProduct.name}</p>
+                <p className="text-gray-600">
+                  {peso(sellProduct.price)} each · {sellProduct.stock} in stock
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="sell-qty" className="mb-1 block text-sm font-medium">
+                Quantity
+              </label>
+              <input
+                id="sell-qty"
+                className="field"
+                type="number"
+                min="1"
+                max={sellProduct.stock}
+                step="1"
+                value={sellQty}
+                onChange={(e) => setSellQty(e.target.value)}
+                required
+              />
+            </div>
+
+            <p className="rounded-lg bg-suki-50 px-3 py-2 text-sm font-semibold">
+              Total: {peso(sellProduct.price * (Number(sellQty) || 0))}
+            </p>
+
+            <div>
+              <label htmlFor="sell-customer" className="mb-1 block text-sm font-medium">
+                Customer
+              </label>
+              <select
+                id="sell-customer"
+                className="field"
+                value={sellCustomer}
+                onChange={(e) => setSellCustomer(e.target.value)}
+              >
+                <option value="">Walk-in customer (no profile)</option>
+                {customers.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.full_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="sell-note" className="mb-1 block text-sm font-medium">
+                Note (optional)
+              </label>
+              <input
+                id="sell-note"
+                className="field"
+                value={sellNote}
+                onChange={(e) => setSellNote(e.target.value)}
+              />
+            </div>
+
+            <p className="text-xs text-gray-500">
+              Paid right now, so it is not utang. To put it on credit, open the customer's page and
+              click Record Utang.
+            </p>
+
+            {sellError && <p className="text-sm text-red-600">{sellError}</p>}
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" className="btn btn-ghost" onClick={() => setSellProduct(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={sellSaving}>
+                {sellSaving ? "Saving..." : "Save Sale"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {formOpen && (
         <Modal title={editingId ? "Edit Product" : "Add Product"} onClose={() => setFormOpen(false)}>

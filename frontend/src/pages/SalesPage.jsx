@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, ShoppingCart } from "lucide-react";
 import api, { errorMessage } from "../services/api";
 import Modal from "../components/Modal";
+import Notice from "../components/Notice";
+import EmptyState from "../components/EmptyState";
 import { peso, formatDate } from "../utils";
 
 export default function SalesPage() {
@@ -119,17 +121,27 @@ export default function SalesPage() {
         Show walk-in customers only
       </label>
 
-      {message && (
-        <p className="mt-4 rounded-lg bg-leaf-50 px-4 py-2 text-sm text-leaf-700" role="status">
-          {message}
-        </p>
-      )}
+      <Notice message={message} onClose={() => setMessage("")} />
 
       <div className="card mt-5 overflow-x-auto">
         {loading ? (
           <p className="p-5">Loading sales...</p>
         ) : data.sales.length === 0 ? (
-          <p className="p-5 text-gray-600">No paid sales yet.</p>
+          <EmptyState
+            icon={ShoppingCart}
+            title="No paid sales yet"
+            text={
+              walkinOnly
+                ? "No walk-in sales so far. Untick the filter to see every sale."
+                : "Record a sale when someone buys something and pays right away."
+            }
+          >
+            {!walkinOnly && (
+              <button className="btn btn-primary" onClick={openForm}>
+                <Plus size={18} /> Record Sale
+              </button>
+            )}
+          </EmptyState>
         ) : (
           <table className="w-full text-left text-sm">
             <thead className="bg-[#f6f2e6] text-gray-600">

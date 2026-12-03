@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Pencil, Trash2, Search } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, Users } from "lucide-react";
 import api, { errorMessage } from "../services/api";
 import Modal from "../components/Modal";
+import Notice from "../components/Notice";
+import EmptyState from "../components/EmptyState";
 import { peso } from "../utils";
 
 const EMPTY = { full_name: "", phone: "", address: "", notes: "" };
@@ -117,17 +119,27 @@ export default function CustomersPage() {
         </label>
       </div>
 
-      {message && (
-        <p className="mt-4 rounded-lg bg-leaf-50 px-4 py-2 text-sm text-leaf-700" role="status">
-          {message}
-        </p>
-      )}
+      <Notice message={message} onClose={() => setMessage("")} />
 
       <div className="card mt-5 overflow-x-auto">
         {loading ? (
           <p className="p-5">Loading customers...</p>
         ) : customers.length === 0 ? (
-          <p className="p-5 text-gray-600">No customers found.</p>
+          <EmptyState
+            icon={Users}
+            title="No customers found"
+            text={
+              search || hasBalance
+                ? "Nothing matches. Try clearing the search or the balance filter."
+                : "Add your first suki to start recording utang and payments."
+            }
+          >
+            {!search && !hasBalance && (
+              <button className="btn btn-primary" onClick={openAdd}>
+                <Plus size={18} /> Add Customer
+              </button>
+            )}
+          </EmptyState>
         ) : (
           <table className="w-full text-left text-sm">
             <thead className="bg-[#f6f2e6] text-gray-600">
@@ -153,11 +165,7 @@ export default function CustomersPage() {
                   <td className="p-3">{peso(c.total_utang)}</td>
                   <td className="p-3">{peso(c.total_paid)}</td>
                   <td className="p-3">
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 font-bold ${
-                        c.balance > 0 ? "bg-suki-100 text-suki-600" : "bg-leaf-50 text-leaf-700"
-                      }`}
-                    >
+                    <span className={`badge ${c.balance > 0 ? "badge-amber" : "badge-green"}`}>
                       {c.balance > 0 ? peso(c.balance) : "Paid up"}
                     </span>
                   </td>

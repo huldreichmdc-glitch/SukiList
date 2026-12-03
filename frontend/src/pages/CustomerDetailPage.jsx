@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useParams } from "react-router-dom";
-import { ArrowLeft, ShoppingBasket, ShoppingCart, Banknote, Trash2 } from "lucide-react";
+import { ArrowLeft, ShoppingBasket, ShoppingCart, Banknote, Trash2, Receipt } from "lucide-react";
 import api, { errorMessage } from "../services/api";
 import Modal from "../components/Modal";
+import Notice from "../components/Notice";
+import EmptyState from "../components/EmptyState";
 import { peso, formatDate } from "../utils";
 
 export default function CustomerDetailPage() {
@@ -147,16 +149,17 @@ export default function CustomerDetailPage() {
         </div>
       </div>
 
-      {message && (
-        <p className="mt-4 rounded-lg bg-leaf-50 px-4 py-2 text-sm text-leaf-700" role="status">
-          {message}
-        </p>
-      )}
+      <Notice message={message} onClose={() => setMessage("")} />
 
       <section className="card mt-6 overflow-x-auto">
         <h2 className="p-5 pb-3 text-lg font-bold">Transaction history</h2>
         {customer.transactions.length === 0 ? (
-          <p className="p-5 pt-0 text-gray-600">No records yet.</p>
+          <EmptyState
+            compact
+            icon={Receipt}
+            title="No records yet"
+            text="Utang, payments and paid purchases for this customer will appear here."
+          />
         ) : (
           <table className="w-full text-left text-sm">
             <thead className="bg-[#f6f2e6] text-gray-600">
@@ -180,12 +183,12 @@ export default function CustomerDetailPage() {
                   </td>
                   <td className="p-3">
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                      className={`badge ${
                         t.type === "utang"
-                          ? "bg-red-50 text-red-700"
+                          ? "badge-red"
                           : t.type === "payment"
-                          ? "bg-leaf-50 text-leaf-700"
-                          : "bg-gray-100 text-gray-700"
+                          ? "badge-green"
+                          : "badge-gray"
                       }`}
                     >
                       {t.type === "utang" ? "Utang" : t.type === "payment" ? "Payment" : "Paid purchase"}

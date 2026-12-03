@@ -9,6 +9,10 @@ const links = [
   { to: "/app/products", label: "Products", icon: Package },
 ];
 
+const itemBase =
+  "flex items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium transition-colors";
+const itemIdle = "text-leaf-100/80 hover:bg-white/5 hover:text-white";
+
 export default function AppLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -18,10 +22,12 @@ export default function AppLayout() {
     navigate("/login", { replace: true });
   }
 
+  const initial = (user.full_name || "?").trim().charAt(0).toUpperCase();
+
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[230px_1fr]">
-      <aside className="bg-leaf-900 text-white md:sticky md:top-0 md:h-screen">
-        <div className="flex items-center justify-between px-5 py-4 md:block">
+    <div className="min-h-screen md:grid md:grid-cols-[240px_1fr]">
+      <aside className="flex flex-col bg-leaf-900 text-white md:sticky md:top-0 md:h-screen">
+        <div className="flex items-center justify-between px-5 py-4 md:block md:pb-3 md:pt-6">
           <Link to="/" className="flex items-center gap-2 font-display text-2xl font-bold">
             <Store className="text-suki-400" size={26} />
             SukiList
@@ -30,41 +36,55 @@ export default function AppLayout() {
             {user.store_name || "Tindahan manager"}
           </p>
         </div>
-        <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:block md:space-y-1 md:px-3">
+
+        <p className="hidden px-6 pb-2 pt-4 text-[11px] font-semibold uppercase tracking-wider text-leaf-100/50 md:block">
+          Menu
+        </p>
+        <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col md:overflow-visible md:pb-0">
           {links.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
               end={end}
               className={({ isActive }) =>
-                `flex items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                  isActive ? "bg-white/15 text-white" : "text-leaf-100/80 hover:bg-white/10"
-                }`
+                isActive
+                  ? `${itemBase} bg-white/10 text-white md:shadow-[inset_3px_0_0_#f5a524]`
+                  : `${itemBase} ${itemIdle}`
               }
             >
               <Icon size={18} />
               {label}
             </NavLink>
           ))}
-          <Link
-            to="/"
-            className="flex items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium text-leaf-100/80 hover:bg-white/10 md:mt-6"
-          >
-            <Home size={18} />
-            Back to website
-          </Link>
-          <p className="hidden truncate px-3 pt-4 text-xs text-leaf-100/60 md:block">
-            Signed in as {user.full_name}
-          </p>
           <button
             type="button"
             onClick={handleLogout}
-            className="flex items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium text-leaf-100/80 hover:bg-white/10 md:w-full"
+            className={`${itemBase} ${itemIdle} md:hidden`}
           >
             <LogOut size={18} />
             Log out
           </button>
         </nav>
+
+        <div className="hidden border-t border-white/10 p-3 md:block">
+          <div className="flex items-center gap-3 px-2 py-2">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-sm font-semibold">
+              {initial}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium">{user.full_name}</p>
+              <p className="truncate text-xs text-leaf-100/60">{user.email}</p>
+            </div>
+          </div>
+          <Link to="/" className={`${itemBase} ${itemIdle}`}>
+            <Home size={18} />
+            Back to website
+          </Link>
+          <button type="button" onClick={handleLogout} className={`${itemBase} ${itemIdle} w-full`}>
+            <LogOut size={18} />
+            Log out
+          </button>
+        </div>
       </aside>
 
       <main className="mx-auto w-full max-w-6xl p-5 md:p-8">
