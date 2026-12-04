@@ -151,6 +151,38 @@ async function accrueInterest(userId, onlyCustomerId = null) {
   }
 }
 
+async function creditLimitProblem(conn, userId, customerId, addAmount) {
+  const [users] = await conn.query("SELECT credit_limit, credit_limit_action FROM users WHERE id = ?", [userId]);
+  if (!users.length) return null;
+  const limit = Number(users[0].credit_limit);
+  if (!(limit > 0)) return null;
+
+  const [sums] = await conn.query(
+    `SELECT COALESCE(SUM(CASE type WHEN 'utang' THEN amount WHEN 'payment' THEN -amount ELSE 0 END), 0) AS balance
+     FROM transactions WHERE customer_id = ?`,
+    [customerId]
+  );
+  const balance = Number(sums[0].balance);
+  const newTotal = Math.round((balance + addAmount) * 100) / 100;
+  if (newTotal <= limit + 0.001) return null;
+  return { limit, balance, new_total: newTotal, action: users[0].credit_limit_action };
+}
+
+function creditLimitResponse(problem) {
+  const money = (n) => "₱" + Number(n).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const canOverride = problem.action === "warn";
+  return {
+    code: "CREDIT_LIMIT",
+    can_override: canOverride,
+    limit: problem.limit,
+    balance: problem.balance,
+    new_total: problem.new_total,
+    message: canOverride
+      ? `This would bring the balance to ${money(problem.new_total)}, over the ${money(problem.limit)} credit limit.`
+      : `This would bring the balance to ${money(problem.new_total)}, over the ${money(problem.limit)} credit limit. Collect a payment first or raise the limit in Settings.`,
+  };
+}
+
 function validate(body) {
   if (typeof body.full_name !== "string" || !body.full_name.trim())
     return "Customer name is required.";
@@ -283,12 +315,22 @@ router.post("/:id/utang", async (req, res) => {
     await conn.beginTransaction();
 
     const [customers] = await conn.query(
-      "SELECT id FROM customers WHERE id = ? AND user_id = ? AND is_walkin = 0",
+      "SELECT id FROM customers WHERE id = ? AND user_id = ? AND is_walkin = 0 FOR UPDATE",
       [customerId, req.user.id]
     );
     if (!customers.length) {
       await conn.rollback();
       return res.status(404).json({ message: "Customer not found." });
+    }
+
+    async function blockedByLimit(addAmount) {
+      if (entryType !== "utang") return false;
+      const problem = await creditLimitProblem(conn, req.user.id, customerId, addAmount);
+      if (!problem) return false;
+      if (problem.action === "warn" && req.body.override === true) return false;
+      await conn.rollback();
+      res.status(409).json(creditLimitResponse(problem));
+      return true;
     }
 
     if (product_id) {
@@ -315,6 +357,7 @@ router.post("/:id/utang", async (req, res) => {
       }
 
       const total = Number(product.price) * qty;
+      if (await blockedByLimit(total)) return;
       await conn.query("UPDATE products SET stock = stock - ? WHERE id = ?", [qty, product.id]);
       await conn.query(
         `INSERT INTO transactions (customer_id, type, product_id, item_name, quantity, amount, unit_cost, due_date, note)
@@ -337,6 +380,7 @@ router.post("/:id/utang", async (req, res) => {
         await conn.rollback();
         return res.status(400).json({ message: "Enter an item name and an amount above 0." });
       }
+      if (await blockedByLimit(total)) return;
       await conn.query(
         `INSERT INTO transactions (customer_id, type, item_name, amount, due_date, note)
          VALUES (?, ?, ?, ?, ?, ?)`,

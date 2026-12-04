@@ -2,11 +2,14 @@ import { useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import AuthLayout from "../components/AuthLayout";
 import PasswordInput from "../components/PasswordInput";
+import RecoveryCodeBox from "../components/RecoveryCodeBox";
 import { useAuth } from "../context/AuthContext";
 import { errorMessage } from "../services/api";
 
 export default function RegisterPage() {
-  const { user, loading, register } = useAuth();
+  const { user, loading, register, startSession } = useAuth();
+  const [created, setCreated] = useState(null);
+  const [saved, setSaved] = useState(false);
   const [form, setForm] = useState({
     full_name: "",
     store_name: "",
@@ -18,7 +21,7 @@ export default function RegisterPage() {
   const [saving, setSaving] = useState(false);
 
   if (loading) return null;
-  if (user) return <Navigate to="/app" replace />;
+  if (user && !created) return <Navigate to="/app" replace />;
 
   function handleChange(e) {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -39,16 +42,49 @@ export default function RegisterPage() {
 
     try {
       setSaving(true);
-      await register({
+      const result = await register({
         full_name: form.full_name,
         store_name: form.store_name,
         email: form.email,
         password: form.password,
       });
+      setCreated(result);
+      setSaving(false);
     } catch (err) {
       setError(errorMessage(err, "Unable to create the account. Is the backend running?"));
       setSaving(false);
     }
+  }
+
+  if (created) {
+    return (
+      <AuthLayout
+        title="Account created"
+        subtitle="One last step before you start."
+        footer="Keep this code private. Anyone with it and your email can reset your password."
+      >
+        <div className="space-y-4">
+          <RecoveryCodeBox code={created.recoveryCode} />
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={saved}
+              onChange={(e) => setSaved(e.target.checked)}
+            />
+            I saved my recovery code.
+          </label>
+          <button
+            type="button"
+            className="btn btn-primary w-full py-3"
+            disabled={!saved}
+            onClick={() => startSession(created.user)}
+          >
+            Continue to my store
+          </button>
+        </div>
+      </AuthLayout>
+    );
   }
 
   return (

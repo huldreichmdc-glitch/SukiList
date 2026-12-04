@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
-import { Plus, Pencil, Trash2, Search, ImagePlus, ShoppingCart, Package } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, ImagePlus, ShoppingCart, Package, AlertTriangle } from "lucide-react";
 import api, { errorMessage } from "../services/api";
 import Modal from "../components/Modal";
 import Notice from "../components/Notice";
 import EmptyState from "../components/EmptyState";
 import ProductImage from "../components/ProductImage";
-import { peso } from "../utils";
+import { peso, formatDay, expiryStatus, daysUntil, EXPIRY_WARNING_DAYS } from "../utils";
 
-const EMPTY = { name: "", category: "", price: "", cost_price: "", stock: "", low_stock_level: "5" };
+const EMPTY = { name: "", category: "", price: "", cost_price: "", expiry_date: "", stock: "", low_stock_level: "5" };
 
 function resizeImage(file, max = 480) {
   return new Promise((resolve, reject) => {
@@ -37,6 +37,7 @@ export default function ProductsPage() {
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState("");
   const [lowOnly, setLowOnly] = useState(false);
+  const [expiringOnly, setExpiringOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
 
@@ -118,6 +119,7 @@ export default function ProductsPage() {
       category: p.category,
       price: String(p.price),
       cost_price: Number(p.cost_price) > 0 ? String(p.cost_price) : "",
+      expiry_date: p.expiry_date || "",
       stock: String(p.stock),
       low_stock_level: String(p.low_stock_level),
     });
@@ -141,6 +143,7 @@ export default function ProductsPage() {
         ...form,
         price: Number(form.price),
         cost_price: form.cost_price === "" ? 0 : Number(form.cost_price),
+        expiry_date: form.expiry_date || null,
         stock: Number(form.stock),
         low_stock_level: Number(form.low_stock_level),
         image: imageData || undefined,
@@ -207,6 +210,10 @@ export default function ProductsPage() {
     }
   }
 
+  const isExpiring = (p) => p.expiry_date && p.stock > 0 && daysUntil(p.expiry_date) <= EXPIRY_WARNING_DAYS;
+  const expiringCount = products.filter(isExpiring).length;
+  const shown = expiringOnly ? products.filter(isExpiring) : products;
+
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -233,24 +240,41 @@ export default function ProductsPage() {
           <input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} />
           Show low-stock only
         </label>
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input type="checkbox" checked={expiringOnly} onChange={(e) => setExpiringOnly(e.target.checked)} />
+          Expiring soon
+        </label>
       </div>
 
       <Notice message={message} onClose={() => setMessage("")} />
 
+      {expiringCount > 0 && (
+        <div
+          role="alert"
+          className="mt-4 flex items-start gap-2 rounded-lg border border-suki-400 bg-suki-50 px-4 py-2.5 text-sm"
+        >
+          <AlertTriangle size={18} className="mt-0.5 shrink-0 text-suki-600" />
+          <span>
+            <strong>{expiringCount}</strong> {expiringCount === 1 ? "product is" : "products are"} expired or will
+            expire within {EXPIRY_WARNING_DAYS} days.
+          </span>
+        </div>
+      )}
+
       <div className="card mt-5 overflow-x-auto">
         {loading ? (
           <p className="p-5">Loading products...</p>
-        ) : products.length === 0 ? (
+        ) : shown.length === 0 ? (
           <EmptyState
             icon={Package}
             title="No products found"
             text={
-              search || lowOnly
+              search || lowOnly || expiringOnly
                 ? "Nothing matches. Try clearing the search or the low-stock filter."
                 : "Add your first product to start tracking prices and stock."
             }
           >
-            {!search && !lowOnly && (
+            {!search && !lowOnly && !expiringOnly && (
               <button className="btn btn-primary" onClick={openAdd}>
                 <Plus size={18} /> Add Product
               </button>
@@ -266,11 +290,12 @@ export default function ProductsPage() {
                 <th className="p-3">Price</th>
                 <th className="p-3">Profit each</th>
                 <th className="p-3">Stock</th>
+                <th className="p-3">Expires</th>
                 <th className="p-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {products.map((p) => {
+              {shown.map((p) => {
                 const low = p.stock <= p.low_stock_level;
                 return (
                   <tr key={p.id} className="border-t border-[#eee8d8]">
@@ -294,6 +319,20 @@ export default function ProductsPage() {
                         {p.stock}
                         {low ? " · low" : ""}
                       </span>
+                    </td>
+                    <td className="p-3 whitespace-nowrap">
+                      {p.expiry_date ? (
+                        <>
+                          <p className="text-gray-600">{formatDay(p.expiry_date)}</p>
+                          {p.stock > 0 && expiryStatus(p.expiry_date).label !== "OK" && (
+                            <span className={`badge ${expiryStatus(p.expiry_date).tone}`}>
+                              {expiryStatus(p.expiry_date).label}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-gray-400">-</span>
+                      )}
                     </td>
                     <td className="p-3">
                       <div className="flex justify-end gap-2">
@@ -466,6 +505,12 @@ export default function ProductsPage() {
               </div>
             </div>
             <p className="text-xs text-gray-500">"Low at" is the stock level where the item is flagged as low.</p>
+            <div>
+              <label className="mb-1 block text-sm font-medium">
+                Expiry date <span className="font-normal text-gray-500">(optional)</span>
+              </label>
+              <input className="field" name="expiry_date" type="date" value={form.expiry_date} onChange={handleChange} />
+            </div>
             {formError && <p className="text-sm text-red-600">{formError}</p>}
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" className="btn btn-ghost" onClick={() => setFormOpen(false)}>

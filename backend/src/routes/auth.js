@@ -1,6 +1,7 @@
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
 const db = require("../config/db");
 const requireAuth = require("../middleware/auth");
 
@@ -39,7 +40,34 @@ function signToken(userId) {
 }
 
 function publicUser(row) {
-  return { id: row.id, full_name: row.full_name, store_name: row.store_name, email: row.email };
+  return {
+    id: row.id,
+    full_name: row.full_name,
+    store_name: row.store_name,
+    email: row.email,
+    has_recovery: Boolean(row.recovery_hash),
+  };
+}
+
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function makeRecoveryCode() {
+  const bytes = crypto.randomBytes(12);
+  let raw = "";
+  for (const b of bytes) raw += CODE_ALPHABET[b % CODE_ALPHABET.length];
+  return raw.match(/.{4}/g).join("-");
+}
+
+function normalizeCode(value) {
+  return String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+function hashCode(code) {
+  return bcrypt.hash(normalizeCode(code), BCRYPT_ROUNDS);
+}
+
+function validPassword(password) {
+  return typeof password === "string" && password.length >= 8 && Buffer.byteLength(password, "utf8") <= 72;
 }
 
 router.post("/register", async (req, res) => {
@@ -60,19 +88,22 @@ router.post("/register", async (req, res) => {
     const cleanEmail = email.trim().toLowerCase();
     const cleanStore = typeof store_name === "string" && store_name.trim() ? store_name.trim() : null;
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+    const recoveryCode = makeRecoveryCode();
+    const recoveryHash = await hashCode(recoveryCode);
 
     try {
       const [result] = await db.query(
-        "INSERT INTO users (full_name, store_name, email, password_hash) VALUES (?, ?, ?, ?)",
-        [full_name.trim(), cleanStore, cleanEmail, passwordHash]
+        "INSERT INTO users (full_name, store_name, email, password_hash, recovery_hash) VALUES (?, ?, ?, ?, ?)",
+        [full_name.trim(), cleanStore, cleanEmail, passwordHash, recoveryHash]
       );
       const user = {
         id: result.insertId,
         full_name: full_name.trim(),
         store_name: cleanStore,
         email: cleanEmail,
+        has_recovery: true,
       };
-      return res.status(201).json({ token: signToken(user.id), user });
+      return res.status(201).json({ token: signToken(user.id), user, recovery_code: recoveryCode });
     } catch (error) {
       if (error.code === "ER_DUP_ENTRY")
         return res.status(409).json({ message: "An account with this email already exists." });
@@ -113,14 +144,107 @@ router.post("/login", async (req, res) => {
 router.get("/me", requireAuth, async (req, res) => {
   try {
     const [rows] = await db.query(
-      "SELECT id, full_name, store_name, email FROM users WHERE id = ?",
+      "SELECT id, full_name, store_name, email, recovery_hash FROM users WHERE id = ?",
       [req.user.id]
     );
     if (!rows.length) return res.status(401).json({ message: "Account not found." });
-    res.json(rows[0]);
+    res.json(publicUser(rows[0]));
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Failed to load the account." });
+  }
+});
+
+router.post("/change-password", requireAuth, async (req, res) => {
+  try {
+    const current = typeof req.body.current_password === "string" ? req.body.current_password : "";
+    const next = req.body.new_password;
+    const key = `pw|${req.user.id}`;
+
+    if (isBlocked(key))
+      return res.status(429).json({ message: "Too many failed attempts. Try again in 15 minutes." });
+    if (!validPassword(next))
+      return res.status(400).json({ message: "New password must be 8 to 72 characters." });
+
+    const [rows] = await db.query("SELECT password_hash FROM users WHERE id = ?", [req.user.id]);
+    if (!rows.length) return res.status(401).json({ message: "Account not found." });
+
+    if (!(await bcrypt.compare(current, rows[0].password_hash))) {
+      recordFailure(key);
+      return res.status(400).json({ message: "Your current password is not correct." });
+    }
+    if (await bcrypt.compare(next, rows[0].password_hash))
+      return res.status(400).json({ message: "Choose a password different from your current one." });
+
+    failures.delete(key);
+    await db.query("UPDATE users SET password_hash = ? WHERE id = ?", [
+      await bcrypt.hash(next, BCRYPT_ROUNDS),
+      req.user.id,
+    ]);
+    res.json({ message: "Password changed." });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Failed to change the password." });
+  }
+});
+
+router.post("/recovery-code", requireAuth, async (req, res) => {
+  try {
+    const password = typeof req.body.password === "string" ? req.body.password : "";
+    const key = `rc|${req.user.id}`;
+
+    if (isBlocked(key))
+      return res.status(429).json({ message: "Too many failed attempts. Try again in 15 minutes." });
+
+    const [rows] = await db.query("SELECT password_hash FROM users WHERE id = ?", [req.user.id]);
+    if (!rows.length) return res.status(401).json({ message: "Account not found." });
+
+    if (!(await bcrypt.compare(password, rows[0].password_hash))) {
+      recordFailure(key);
+      return res.status(400).json({ message: "Your password is not correct." });
+    }
+
+    failures.delete(key);
+    const code = makeRecoveryCode();
+    await db.query("UPDATE users SET recovery_hash = ? WHERE id = ?", [await hashCode(code), req.user.id]);
+    res.json({ recovery_code: code });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Failed to create a recovery code." });
+  }
+});
+
+router.post("/forgot-password", async (req, res) => {
+  try {
+    const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    const code = normalizeCode(req.body.recovery_code);
+    const key = `reset|${req.ip}|${email}`;
+
+    if (isBlocked(key))
+      return res.status(429).json({ message: "Too many failed attempts. Try again in 15 minutes." });
+    if (!validPassword(req.body.new_password))
+      return res.status(400).json({ message: "New password must be 8 to 72 characters." });
+
+    const [rows] = await db.query("SELECT id, recovery_hash FROM users WHERE email = ?", [email]);
+    const user = rows[0];
+    const matches = await bcrypt.compare(code, user && user.recovery_hash ? user.recovery_hash : DUMMY_HASH);
+
+    if (!user || !user.recovery_hash || !matches) {
+      recordFailure(key);
+      return res.status(401).json({ message: "The email or recovery code is not correct." });
+    }
+
+    failures.delete(key);
+    const newCode = makeRecoveryCode();
+    await db.query("UPDATE users SET password_hash = ?, recovery_hash = ? WHERE id = ?", [
+      await bcrypt.hash(req.body.new_password, BCRYPT_ROUNDS),
+      await hashCode(newCode),
+      user.id,
+    ]);
+    res.json({ message: "Password reset.", recovery_code: newCode });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Failed to reset the password." });
   }
 });
 

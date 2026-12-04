@@ -6,6 +6,7 @@ const router = express.Router();
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 
 const LIST_COLUMNS = `id, name, category, price, cost_price, stock, low_stock_level, created_at,
+  DATE_FORMAT(expiry_date, '%Y-%m-%d') AS expiry_date,
   (image_data IS NOT NULL) AS has_image, image_version`;
 
 function withImageUrl(row) {
@@ -26,6 +27,7 @@ function validate(body) {
     (!Number.isFinite(Number(body.cost_price)) || Number(body.cost_price) < 0)
   )
     return "Cost price must be 0 or more.";
+  if (expiryOf(body).error) return expiryOf(body).error;
   if (!Number.isInteger(Number(stock)) || Number(stock) < 0) return "Stock must be a whole number, 0 or more.";
   if (
     low_stock_level !== undefined &&
@@ -33,6 +35,16 @@ function validate(body) {
   )
     return "Low-stock level must be a whole number, 0 or more.";
   return null;
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function expiryOf(body) {
+  const value = body.expiry_date;
+  if (value === undefined || value === null || value === "") return { value: null };
+  if (typeof value !== "string" || !DATE_RE.test(value) || Number.isNaN(Date.parse(value)))
+    return { error: "Expiry date is not valid." };
+  return { value };
 }
 
 function costOf(body) {
@@ -115,14 +127,15 @@ router.post("/", async (req, res) => {
 
     const [result] = await db.query(
       `INSERT INTO products
-         (user_id, name, category, price, cost_price, stock, low_stock_level, image_data, image_type, image_version)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (user_id, name, category, price, cost_price, expiry_date, stock, low_stock_level, image_data, image_type, image_version)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.user.id,
         name.trim(),
         (category || "General").trim(),
         Number(price),
         costOf(req.body),
+        expiryOf(req.body).value,
         Number(stock),
         low_stock_level === undefined || low_stock_level === "" ? 5 : Number(low_stock_level),
         picture ? picture.buffer : null,
@@ -164,13 +177,14 @@ router.put("/:id", async (req, res) => {
 
     const [result] = await db.query(
       `UPDATE products
-       SET name = ?, category = ?, price = ?, cost_price = ?, stock = ?, low_stock_level = ?${imageSql}
+       SET name = ?, category = ?, price = ?, cost_price = ?, expiry_date = ?, stock = ?, low_stock_level = ?${imageSql}
        WHERE id = ? AND user_id = ?`,
       [
         name.trim(),
         (category || "General").trim(),
         Number(price),
         costOf(req.body),
+        expiryOf(req.body).value,
         Number(stock),
         low_stock_level === undefined || low_stock_level === "" ? 5 : Number(low_stock_level),
         ...imageParams,

@@ -31,3 +31,21 @@ export const addDays = (days) => {
 };
 
 export const isPastDue = (value) => String(value).slice(0, 10) < toDateInput(new Date());
+
+export const daysUntil = (value) => {
+  const target = new Date(`${String(value).slice(0, 10)}T00:00:00`);
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  return Math.round((target - start) / 86400000);
+};
+
+export const EXPIRY_WARNING_DAYS = 30;
+
+export const expiryStatus = (value) => {
+  if (!value) return null;
+  const days = daysUntil(value);
+  if (days < 0) return { tone: "badge-red", label: "Expired" };
+  if (days === 0) return { tone: "badge-red", label: "Expires today" };
+  if (days <= EXPIRY_WARNING_DAYS) return { tone: "badge-amber", label: `${days} day${days === 1 ? "" : "s"} left` };
+  return { tone: "badge-green", label: "OK" };
+};

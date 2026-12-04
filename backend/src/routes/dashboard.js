@@ -74,6 +74,16 @@ router.get("/", async (req, res) => {
     }
     overdue.sort((a, b) => b.overdue_amount - a.overdue_amount);
 
+    const [expiring] = await db.query(
+      `SELECT id, name, category, stock, DATE_FORMAT(expiry_date, '%Y-%m-%d') AS expiry_date,
+              DATEDIFF(expiry_date, CURDATE()) AS days_left
+       FROM products
+       WHERE user_id = ? AND expiry_date IS NOT NULL AND stock > 0
+         AND expiry_date <= DATE_ADD(CURDATE(), INTERVAL 30 DAY)
+       ORDER BY expiry_date ASC, name ASC`,
+      [userId]
+    );
+
     const [lowStock] = await db.query(
       `SELECT id, name, category, price, stock, low_stock_level
        FROM products
@@ -128,6 +138,8 @@ router.get("/", async (req, res) => {
       overdue_customers: overdue.slice(0, 5),
       total_customers: counts.total_customers,
       total_products: counts.total_products,
+      expiring_count: expiring.length,
+      expiring: expiring.slice(0, 8),
       low_stock_count: lowStock.length,
       low_stock: lowStock,
       top_debtors: topDebtors,

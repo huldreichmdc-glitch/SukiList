@@ -1,15 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useParams } from "react-router-dom";
-import { ArrowLeft, ShoppingBasket, ShoppingCart, Banknote, Trash2, Receipt, Printer, AlertTriangle } from "lucide-react";
+import { ArrowLeft, ShoppingBasket, ShoppingCart, Banknote, Trash2, Receipt, Printer, AlertTriangle, MessageSquare } from "lucide-react";
 import api, { errorMessage } from "../services/api";
 import Modal from "../components/Modal";
+import ReminderModal from "../components/ReminderModal";
+import { useAuth } from "../context/AuthContext";
 import Notice from "../components/Notice";
 import EmptyState from "../components/EmptyState";
 import { peso, formatDate, formatDay, isPastDue, addDays } from "../utils";
 
 export default function CustomerDetailPage() {
   const { id } = useParams();
+  const { user } = useAuth();
   const [customer, setCustomer] = useState(null);
   const [products, setProducts] = useState([]);
   const [error, setError] = useState("");
@@ -26,6 +29,8 @@ export default function CustomerDetailPage() {
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [dueDate, setDueDate] = useState("");
+  const [limitWarning, setLimitWarning] = useState(null);
+  const [reminderOpen, setReminderOpen] = useState(false);
 
   async function load() {
     try {
@@ -51,15 +56,17 @@ export default function CustomerDetailPage() {
     setAmount(type === "payment" && customer ? String(customer.balance) : "");
     setNote("");
     setDueDate("");
+    setLimitWarning(null);
   }
 
   const selected = products.find((p) => String(p.id) === productId);
 
-  async function handleSubmit(e) {
-    e.preventDefault();
+  async function handleSubmit(e, override = false) {
+    if (e) e.preventDefault();
     try {
       setSaving(true);
       setFormError("");
+      setLimitWarning(null);
 
       if (modal === "utang" || modal === "sale") {
         if (mode === "product") {
@@ -68,6 +75,7 @@ export default function CustomerDetailPage() {
             product_id: Number(productId),
             quantity: Number(quantity),
             due_date: modal === "utang" ? dueDate || undefined : undefined,
+            override: override || undefined,
             note,
           });
         } else {
@@ -76,6 +84,7 @@ export default function CustomerDetailPage() {
             item_name: itemName,
             amount: Number(amount),
             due_date: modal === "utang" ? dueDate || undefined : undefined,
+            override: override || undefined,
             note,
           });
         }
@@ -87,7 +96,9 @@ export default function CustomerDetailPage() {
       setModal(null);
       await load();
     } catch (err) {
-      setFormError(errorMessage(err, "Unable to save."));
+      const data = err.response?.data;
+      if (data?.code === "CREDIT_LIMIT" && data.can_override) setLimitWarning(data);
+      else setFormError(errorMessage(err, "Unable to save."));
     } finally {
       setSaving(false);
     }
@@ -125,6 +136,14 @@ export default function CustomerDetailPage() {
           <Link to={`/app/customers/${id}/statement`} className="btn btn-ghost">
             <Printer size={18} /> Statement
           </Link>
+          {customer.balance > 0 && (
+            <button
+              className={`btn ${customer.is_overdue ? "btn-danger" : "btn-ghost"}`}
+              onClick={() => setReminderOpen(true)}
+            >
+              <MessageSquare size={18} /> Send reminder
+            </button>
+          )}
           <button className="btn btn-accent" onClick={() => openModal("utang")}>
             <ShoppingBasket size={18} /> Record Utang
           </button>
@@ -263,6 +282,10 @@ export default function CustomerDetailPage() {
           </table>
         )}
       </section>
+
+      {reminderOpen && (
+        <ReminderModal customer={customer} storeName={user.store_name} onClose={() => setReminderOpen(false)} />
+      )}
 
       {modal && (
         <Modal
@@ -409,6 +432,22 @@ export default function CustomerDetailPage() {
               <input className="field" value={note} onChange={(e) => setNote(e.target.value)} />
             </div>
 
+            {limitWarning && (
+              <div className="rounded-lg border border-suki-400 bg-suki-50 px-3 py-2 text-sm">
+                <p className="flex items-center gap-2 font-semibold">
+                  <AlertTriangle size={16} className="text-suki-600" /> Credit limit warning
+                </p>
+                <p className="mt-1">{limitWarning.message}</p>
+                <button
+                  type="button"
+                  className="btn btn-accent mt-2"
+                  onClick={() => handleSubmit(null, true)}
+                  disabled={saving}
+                >
+                  Record anyway
+                </button>
+              </div>
+            )}
             {formError && <p className="text-sm text-red-600">{formError}</p>}
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" className="btn btn-ghost" onClick={() => setModal(null)}>

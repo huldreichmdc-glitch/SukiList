@@ -66,6 +66,11 @@ export default function LoginPage() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
+          <div className="mt-1 text-right">
+            <Link to="/forgot-password" className="text-sm font-medium text-leaf-700 hover:underline">
+              Forgot password?
+            </Link>
+          </div>
         </div>
         {error && (
           <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">

@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Pencil, Trash2, Search, Users } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, Users, MessageSquare } from "lucide-react";
 import api, { errorMessage } from "../services/api";
 import Modal from "../components/Modal";
+import ReminderModal from "../components/ReminderModal";
+import { useAuth } from "../context/AuthContext";
 import Notice from "../components/Notice";
 import EmptyState from "../components/EmptyState";
 import { peso, formatDay } from "../utils";
@@ -10,6 +12,8 @@ import { peso, formatDay } from "../utils";
 const EMPTY = { full_name: "", phone: "", address: "", notes: "" };
 
 export default function CustomersPage() {
+  const { user } = useAuth();
+  const [reminderFor, setReminderFor] = useState(null);
   const [customers, setCustomers] = useState([]);
   const [search, setSearch] = useState("");
   const [hasBalance, setHasBalance] = useState(false);
@@ -186,6 +190,11 @@ export default function CustomersPage() {
                   </td>
                   <td className="p-3">
                     <div className="flex justify-end gap-2">
+                      {c.is_overdue && (
+                        <button className="btn btn-danger px-3 py-1.5" onClick={() => setReminderFor(c)}>
+                          <MessageSquare size={15} /> Remind
+                        </button>
+                      )}
                       <button className="btn btn-ghost px-3 py-1.5" onClick={() => openEdit(c)}>
                         <Pencil size={15} /> Edit
                       </button>
@@ -200,6 +209,10 @@ export default function CustomersPage() {
           </table>
         )}
       </div>
+
+      {reminderFor && (
+        <ReminderModal customer={reminderFor} storeName={user.store_name} onClose={() => setReminderFor(null)} />
+      )}
 
       {formOpen && (
         <Modal title={editingId ? "Edit Customer" : "Add Customer"} onClose={() => setFormOpen(false)}>
