@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import api, { errorMessage } from "../services/api";
 import { useAuth } from "../context/AuthContext";
-import Notice from "../components/notice";
+import Notice from "../components/Notice";
 import PasswordInput from "../components/PasswordInput";
 import RecoveryCodeBox from "../components/RecoveryCodeBox";
 import { peso } from "../utils";
