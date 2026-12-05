@@ -78,7 +78,10 @@ export default function RegisterPage() {
             type="button"
             className="btn btn-primary w-full py-3"
             disabled={!saved}
-            onClick={() => startSession(created.user)}
+            onClick={() => {
+              startSession(created.user);
+              setCreated(null);
+            }}
           >
             Continue to my store
           </button>
